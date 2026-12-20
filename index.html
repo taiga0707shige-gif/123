@@ -1,0 +1,1261 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ステージ防衛ゲーム（完全修正・新要素追加版）</title>
+    <style>
+        * { box-sizing: border-box; user-select: none; }
+        body {
+            margin: 0;
+            padding: 14px;
+            background: #0d0e15;
+            color: #f0f0f5;
+            font-family: 'Segoe UI', Meiryo, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        #game-hud {
+            width: 800px;
+            max-width: 100%;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            background: linear-gradient(180deg, #25283d 0%, #191b2b 100%);
+            padding: 10px 16px;
+            border-radius: 10px;
+            border: 1px solid #3f4466;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+            margin-bottom: 6px;
+        }
+        .hud-stats {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            flex-wrap: wrap;
+        }
+        .hp-bar-wrap {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            background: #121420;
+            padding: 4px 10px;
+            border-radius: 6px;
+            border: 1px solid #353a59;
+        }
+        .hp-bar-bg {
+            width: 90px;
+            height: 10px;
+            background: #2b1418;
+            border-radius: 5px;
+            overflow: hidden;
+        }
+        #base-hp-fill {
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, #00e676, #69f0ae);
+            transition: width 0.2s ease, background 0.2s ease;
+        }
+        #game-canvas {
+            background: #121622;
+            border: 2px solid #4a5078;
+            border-radius: 10px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);
+            max-width: 100%;
+            cursor: crosshair;
+        }
+        #system-message {
+            height: 24px;
+            margin: 4px 0;
+            color: #ffd54f;
+            font-weight: bold;
+            font-size: 0.95em;
+            text-shadow: 0 0 8px rgba(255, 213, 79, 0.5);
+            transition: opacity 0.25s ease;
+        }
+        .game-modal {
+            position: fixed;
+            inset: 0;
+            background: rgba(8, 10, 18, 0.85);
+            backdrop-filter: blur(4px);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 999;
+        }
+        .modal-card {
+            background: linear-gradient(180deg, #282a3e 0%, #1b1c2b 100%);
+            padding: 32px 48px;
+            border-radius: 14px;
+            border: 2px solid #69f0ae;
+            box-shadow: 0 0 30px rgba(105, 240, 174, 0.25);
+            text-align: center;
+        }
+        .modal-card.gameover {
+            border-color: #ff5252;
+            box-shadow: 0 0 30px rgba(255, 82, 82, 0.3);
+        }
+        button {
+            padding: 8px 14px;
+            font-size: 14px;
+            font-weight: bold;
+            border: none;
+            border-radius: 6px;
+            background: linear-gradient(180deg, #4959c4 0%, #303f9f 100%);
+            color: #fff;
+            cursor: pointer;
+            margin: 2px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+            transition: transform 0.1s, filter 0.15s;
+        }
+        button:hover:not(:disabled) { filter: brightness(1.15); transform: translateY(-1px); }
+        button:active:not(:disabled) { transform: translateY(1px); }
+        button:disabled { opacity: 0.4; cursor: not-allowed; }
+    </style>
+</head>
+<body>
+    <div id="game-hud">
+        <div class="hud-stats">
+            <strong id="stage-number" style="font-size:1.2em; color:#82b1ff;">STAGE 1</strong>
+            <div class="hp-bar-wrap">
+                <span style="font-size:0.85em; color:#b0bec5;">拠点HP</span>
+                <div class="hp-bar-bg"><div id="base-hp-fill"></div></div>
+                <strong id="base-hp-text" style="font-size:0.85em; color:#69f0ae;">100/100</strong>
+            </div>
+            <span>石: <strong id="stone-count" style="color:#ffd740; font-size:1.1em;">500</strong></span>
+            <span style="font-size:0.9em; color:#80deea;">攻撃Lv.<strong id="atk-level">1</strong></span>
+        </div>
+        <div>
+            <button id="btn-upgrade-atk" style="background: linear-gradient(180deg, #00897b 0%, #004d40 100%);">⚔️ 強化 (<span id="upgrade-cost">80</span>)</button>
+            <button id="btn-skill-boost">⚡ 強撃 (50)</button>
+            <button id="btn-skill-meteor" style="background: linear-gradient(180deg, #e53935 0%, #b71c1c 100%);">☄️ メテオ (150)</button>
+        </div>
+    </div>
+    <div id="system-message" style="opacity:0;"></div>
+    <canvas id="game-canvas" width="800" height="480"></canvas>
+
+    <div id="stage-clear-modal" class="game-modal">
+        <div class="modal-card">
+            <h2 style="margin-top:0; color:#69f0ae; font-size:1.8em; letter-spacing:2px;">STAGE CLEAR!</h2>
+            <p style="font-size:1.1em;">獲得した石: <strong id="clear-reward-amount" style="color:#ffd740;">+10</strong></p>
+            <div style="margin-top:24px;">
+                <button id="btn-next-stage" style="background: linear-gradient(180deg, #00e676 0%, #00a152 100%); color:#0a1f14;">次のステージに進む</button>
+                <button id="btn-retry-stage" style="background: linear-gradient(180deg, #607d8b 0%, #455a64 100%);">もう一度</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="game-over-modal" class="game-modal">
+        <div class="modal-card gameover">
+            <h2 style="margin-top:0; color:#ff5252; font-size:1.8em; letter-spacing:2px;">DEFENSE FAILED...</h2>
+            <p style="font-size:1.05em; color:#cfd8dc;">防衛ラインが突破されました</p>
+            <div style="margin-top:24px;">
+                <button id="btn-gameover-retry" style="background: linear-gradient(180deg, #ff5252 0%, #c62828 100%);">このステージに再挑戦</button>
+            </div>
+        </div>
+    </div>
+    <script>
+        const GAME_CONFIG = {
+            MAX_STAGE: 100,
+            INITIAL_STONES: 500,
+            BASE_MAX_HP: 100,
+            DEFENSE_LINE_X: 55
+        };
+
+        let gameState = {
+            currentStage: 1,
+            stones: 500,
+            attackLevel: 1,
+            baseHp: 100,
+            maxBaseHp: 100,
+            comboCount: 0,
+            comboTimer: 0,
+            isStageCleared: false,
+            isGameOver: false,
+            isTransitioning: false,
+            enemies: [],
+            effects: [],
+            damagePopups: [],
+            bgStars: [],
+            screenShake: 0
+        };
+
+        // 外部ファイル不要の簡易効果音エンジン（Web Audio API）
+        const SoundFX = {
+            ctx: null,
+            play(type) {
+                try {
+                    if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+                    if (this.ctx.state === 'suspended') this.ctx.resume();
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    const now = this.ctx.currentTime;
+
+                    if (type === 'hit') {
+                        osc.type = 'triangle';
+                        osc.frequency.setValueAtTime(320, now);
+                        osc.frequency.exponentialRampToValueAtTime(110, now + 0.08);
+                        gain.gain.setValueAtTime(0.12, now);
+                        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.08);
+                        osc.start(now);
+                        osc.stop(now + 0.08);
+                    } else if (type === 'kill') {
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(440, now);
+                        osc.frequency.exponentialRampToValueAtTime(880, now + 0.14);
+                        gain.gain.setValueAtTime(0.14, now);
+                        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.14);
+                        osc.start(now);
+                        osc.stop(now + 0.14);
+                    } else if (type === 'skill') {
+                        osc.type = 'sawtooth';
+                        osc.frequency.setValueAtTime(180, now);
+                        osc.frequency.exponentialRampToValueAtTime(60, now + 0.28);
+                        gain.gain.setValueAtTime(0.18, now);
+                        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.28);
+                        osc.start(now);
+                        osc.stop(now + 0.28);
+                    } else if (type === 'damage') {
+                        osc.type = 'square';
+                        osc.frequency.setValueAtTime(130, now);
+                        osc.frequency.linearRampToValueAtTime(75, now + 0.2);
+                        gain.gain.setValueAtTime(0.15, now);
+                        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+                        osc.start(now);
+                        osc.stop(now + 0.2);
+                    }
+                } catch (e) {}
+            }
+        };
+        function sanitizeStoneAmount(amount) {
+            const parsed = Math.floor(Number(amount));
+            return isNaN(parsed) ? 0 : Math.max(0, parsed);
+        }
+
+        function getCurrentStones() {
+            gameState.stones = sanitizeStoneAmount(gameState.stones);
+            return gameState.stones;
+        }
+
+        function hasEnoughStones(cost) {
+            return getCurrentStones() >= sanitizeStoneAmount(cost);
+        }
+
+        function consumeStones(cost) {
+            const required = sanitizeStoneAmount(cost);
+            if (!hasEnoughStones(required)) {
+                showSystemMessage(`石が足りません（必要: ${required} / 所持: ${getCurrentStones()}）`);
+                return false;
+            }
+            gameState.stones = getCurrentStones() - required;
+            syncAllUIWithState();
+            return true;
+        }
+
+        function addStones(amount) {
+            gameState.stones = getCurrentStones() + sanitizeStoneAmount(amount);
+            syncAllUIWithState();
+        }
+
+        function getUpgradeAttackCost() {
+            return Math.floor(80 * Math.pow(1.35, gameState.attackLevel - 1));
+        }
+
+        function upgradeAttackPower() {
+            if (gameState.isStageCleared || gameState.isGameOver || gameState.isTransitioning) return;
+            const cost = getUpgradeAttackCost();
+            if (consumeStones(cost)) {
+                gameState.attackLevel += 1;
+                SoundFX.play('kill');
+                syncAllUIWithState();
+                saveGameProgress();
+                showSystemMessage(`⚔️ 攻撃力が Lv.${gameState.attackLevel} にアップ！`);
+            }
+        }
+
+        function resetStageState() {
+            gameState.isStageCleared = false;
+            gameState.isGameOver = false;
+            gameState.isTransitioning = false;
+            gameState.baseHp = GAME_CONFIG.BASE_MAX_HP;
+            gameState.maxBaseHp = GAME_CONFIG.BASE_MAX_HP;
+            gameState.comboCount = 0;
+            gameState.comboTimer = 0;
+            gameState.enemies = [];
+            gameState.effects = [];
+            gameState.damagePopups = [];
+            gameState.screenShake = 0;
+
+            if (window.stageLoopId) {
+                cancelAnimationFrame(window.stageLoopId);
+                window.stageLoopId = null;
+            }
+        }
+        function onStageClear() {
+            if (gameState.isStageCleared || gameState.isGameOver) return;
+            gameState.isStageCleared = true;
+            gameState.isTransitioning = false;
+
+            gameState.enemies.forEach(e => { e.isHitFlashing = false; e.hitFlashTimer = 0; });
+            renderGameFrame();
+
+            const reward = gameState.currentStage * 10;
+            addStones(reward);
+            showClearModal(reward);
+        }
+
+        function onGameOver() {
+            if (gameState.isGameOver || gameState.isStageCleared) return;
+            gameState.isGameOver = true;
+            gameState.isTransitioning = false;
+            renderGameFrame();
+
+            const modal = document.getElementById('game-over-modal');
+            if (modal) {
+                modal.style.display = 'flex';
+                modal.style.pointerEvents = 'auto';
+            }
+        }
+
+        function goToNextStage() {
+            if (gameState.isTransitioning) return;
+            gameState.isTransitioning = true;
+
+            hideAllModals();
+            gameState.currentStage += 1;
+            resetStageState();
+            initStage(gameState.currentStage);
+        }
+
+        function retryCurrentStage() {
+            if (gameState.isTransitioning) return;
+            gameState.isTransitioning = true;
+
+            hideAllModals();
+            resetStageState();
+            initStage(gameState.currentStage);
+        }
+
+        function initStage(stageNumber) {
+            initBackgroundStars();
+            syncAllUIWithState();
+            spawnEnemiesForStage(stageNumber);
+            gameState.isTransitioning = false;
+            startGameLoop();
+        }
+        function updateStoneUI() {
+            const el = document.getElementById('stone-count');
+            if (el) el.textContent = getCurrentStones().toLocaleString();
+        }
+
+        function updateStageUI(stageNumber) {
+            const el = document.getElementById('stage-number');
+            if (el) el.textContent = `STAGE ${stageNumber}`;
+        }
+
+        function updateBaseHpUI() {
+            const fill = document.getElementById('base-hp-fill');
+            const text = document.getElementById('base-hp-text');
+            const ratio = Math.max(0, gameState.baseHp / gameState.maxBaseHp);
+            if (fill) {
+                fill.style.width = `${ratio * 100}%`;
+                fill.style.background = ratio > 0.35
+                    ? 'linear-gradient(90deg, #00e676, #69f0ae)'
+                    : 'linear-gradient(90deg, #ff1744, #ff5252)';
+            }
+            if (text) text.textContent = `${Math.max(0, gameState.baseHp)}/${gameState.maxBaseHp}`;
+        }
+
+        function hideAllModals() {
+            const modals = document.querySelectorAll('.game-modal');
+            modals.forEach(m => m.style.display = 'none');
+        }
+
+        const ACTION_COSTS = {
+            ATTACK_BOOST: 50,
+            METEOR_STRIKE: 150
+        };
+
+        function getActionCost(actionKey) {
+            return sanitizeStoneAmount(ACTION_COSTS[actionKey] || 0);
+        }
+
+        function updateActionButtonsAvailability() {
+            const current = getCurrentStones();
+            const btnBoost = document.getElementById('btn-skill-boost');
+            const btnMeteor = document.getElementById('btn-skill-meteor');
+            const btnUpgrade = document.getElementById('btn-upgrade-atk');
+            const upgradeCostEl = document.getElementById('upgrade-cost');
+            const atkLevelEl = document.getElementById('atk-level');
+
+            const upgCost = getUpgradeAttackCost();
+            if (upgradeCostEl) upgradeCostEl.textContent = upgCost;
+            if (atkLevelEl) atkLevelEl.textContent = gameState.attackLevel;
+
+            if (btnUpgrade) btnUpgrade.disabled = current < upgCost;
+            if (btnBoost) btnBoost.disabled = current < getActionCost('ATTACK_BOOST');
+            if (btnMeteor) btnMeteor.disabled = current < getActionCost('METEOR_STRIKE');
+        }
+
+        function syncAllUIWithState() {
+            updateStoneUI();
+            updateStageUI(gameState.currentStage);
+            updateBaseHpUI();
+            updateActionButtonsAvailability();
+        }
+        const ENEMY_MODEL_CATALOG = {
+            enemy_basic: {
+                id: 'enemy_basic',
+                name: 'スライム兵',
+                shape: 'slime',
+                color: '#43A047',
+                lightColor: '#A5D6A7',
+                darkColor: '#1B5E20',
+                scale: 1.0,
+                baseHp: 100,
+                speed: 1.5,
+                breachDamage: 15
+            },
+            enemy_armored_golem: {
+                id: 'enemy_armored_golem',
+                name: 'アイアンゴーレム',
+                shape: 'box_composite',
+                color: '#546E7A',
+                lightColor: '#90A4AE',
+                darkColor: '#263238',
+                accentColor: '#FF5722',
+                scale: 1.55,
+                baseHp: 350,
+                speed: 0.8,
+                breachDamage: 35
+            },
+            enemy_cyber_drone: {
+                id: 'enemy_cyber_drone',
+                name: 'サイバードローン',
+                shape: 'octahedron_wing',
+                color: '#0097A7',
+                lightColor: '#80DEEA',
+                darkColor: '#006064',
+                accentColor: '#FF1744',
+                scale: 1.15,
+                baseHp: 140,
+                speed: 2.8,
+                breachDamage: 20
+            },
+            enemy_shadow_lord: {
+                id: 'enemy_shadow_lord',
+                name: 'シャドウロード',
+                shape: 'boss_humanoid',
+                color: '#311B92',
+                lightColor: '#7E57C2',
+                darkColor: '#12005E',
+                accentColor: '#FFD600',
+                scale: 2.0,
+                baseHp: 1200,
+                speed: 1.2,
+                breachDamage: 100
+            }
+        };
+        function createEnemyModelInstance(modelId, x, y) {
+            const spec = ENEMY_MODEL_CATALOG[modelId] || ENEMY_MODEL_CATALOG.enemy_basic;
+            return {
+                uid: `enemy_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
+                modelId: spec.id,
+                name: spec.name,
+                x: x,
+                y: y,
+                scale: spec.scale,
+                color: spec.color,
+                lightColor: spec.lightColor || '#FFFFFF',
+                darkColor: spec.darkColor || '#000000',
+                accentColor: spec.accentColor || '#FFFFFF',
+                shape: spec.shape,
+                breachDamage: spec.breachDamage || 15,
+                animPhase: Math.random() * Math.PI * 2,
+                isHitFlashing: false,
+                hitFlashTimer: 0,
+                parts: buildModelParts(spec)
+            };
+        }
+
+        function buildModelParts(spec) {
+            switch (spec.shape) {
+                case 'box_composite':
+                    return buildGolemParts(spec);
+                case 'octahedron_wing':
+                    return buildDroneParts(spec);
+                case 'boss_humanoid':
+                    return buildBossParts(spec);
+                default:
+                    return buildSlimeParts(spec);
+            }
+        }
+
+        function buildSlimeParts(spec) {
+            const s = spec.scale;
+            return [
+                { type: 'slime_body', radius: 22 * s, color: spec.color, lightColor: spec.lightColor, darkColor: spec.darkColor },
+                { type: 'circle', offsetX: -7 * s, offsetY: -4 * s, radius: 3.2 * s, color: '#111' },
+                { type: 'circle', offsetX: 5 * s, offsetY: -4 * s, radius: 3.2 * s, color: '#111' },
+                { type: 'circle', offsetX: -8 * s, offsetY: -5.5 * s, radius: 1.2 * s, color: '#FFF' },
+                { type: 'circle', offsetX: 4 * s, offsetY: -5.5 * s, radius: 1.2 * s, color: '#FFF' }
+            ];
+        }
+        function buildGolemParts(spec) {
+            const s = spec.scale;
+            return [
+                { type: 'round_rect', offsetX: -28 * s, offsetY: -18 * s, width: 10 * s, height: 34 * s, radius: 4 * s, color: spec.darkColor, anim: 'arm_l', stroke: '#102027' },
+                { type: 'round_rect', offsetX: 18 * s, offsetY: -18 * s, width: 10 * s, height: 34 * s, radius: 4 * s, color: spec.darkColor, anim: 'arm_r', stroke: '#102027' },
+                { type: 'round_rect', offsetX: -19 * s, offsetY: -22 * s, width: 38 * s, height: 42 * s, radius: 6 * s, color: spec.color, stroke: '#102027' },
+                { type: 'round_rect', offsetX: -11 * s, offsetY: -35 * s, width: 22 * s, height: 14 * s, radius: 4 * s, color: spec.lightColor, stroke: '#102027' },
+                { type: 'rect', offsetX: -7 * s, offsetY: -30 * s, width: 14 * s, height: 4 * s, color: spec.accentColor, glow: true },
+                { type: 'circle', offsetX: 0, offsetY: -4 * s, radius: 6 * s, color: spec.accentColor, glow: true }
+            ];
+        }
+
+        function buildDroneParts(spec) {
+            const s = spec.scale;
+            return [
+                { type: 'polygon', points: [[-12 * s, -6 * s], [-32 * s, -14 * s], [-26 * s, 4 * s]], color: spec.lightColor, anim: 'wing_l', stroke: spec.darkColor },
+                { type: 'polygon', points: [[12 * s, -6 * s], [32 * s, -14 * s], [26 * s, 4 * s]], color: spec.lightColor, anim: 'wing_r', stroke: spec.darkColor },
+                { type: 'polygon', points: [[0, -18 * s], [18 * s, 0], [0, 18 * s], [-18 * s, 0]], color: spec.color, stroke: '#00363a' },
+                { type: 'circle', offsetX: 0, offsetY: 0, radius: 6.5 * s, color: '#111' },
+                { type: 'circle', offsetX: 0, offsetY: 0, radius: 4 * s, color: spec.accentColor, glow: true }
+            ];
+        }
+
+        function buildBossParts(spec) {
+            const s = spec.scale;
+            return [
+                { type: 'polygon', points: [[-22 * s, -15 * s], [22 * s, -15 * s], [30 * s, 26 * s], [-30 * s, 26 * s]], color: spec.darkColor, anim: 'cape' },
+                { type: 'round_rect', offsetX: -16 * s, offsetY: -18 * s, width: 32 * s, height: 38 * s, radius: 8 * s, color: spec.color, stroke: '#000' },
+                { type: 'circle', offsetX: 0, offsetY: -24 * s, radius: 13 * s, color: '#1A103C', stroke: '#000' },
+                { type: 'polygon', points: [[-12 * s, -30 * s], [-18 * s, -44 * s], [-5 * s, -34 * s]], color: spec.accentColor, glow: true },
+                { type: 'polygon', points: [[12 * s, -30 * s], [18 * s, -44 * s], [5 * s, -34 * s]], color: spec.accentColor, glow: true },
+                { type: 'circle', offsetX: -5 * s, offsetY: -24 * s, radius: 2.5 * s, color: '#FF1744', glow: true },
+                { type: 'circle', offsetX: 5 * s, offsetY: -24 * s, radius: 2.5 * s, color: '#FF1744', glow: true },
+                { type: 'polygon', points: [[0, -10 * s], [7 * s, -2 * s], [0, 6 * s], [-7 * s, -2 * s]], color: spec.accentColor, glow: true }
+            ];
+        }
+        function updateEnemyModelAnimation(enemy, deltaTime) {
+            enemy.animPhase += deltaTime * 5;
+            enemy.bobOffsetY = Math.sin(enemy.animPhase) * 3;
+            if (enemy.shape === 'octahedron_wing') {
+                enemy.bobOffsetY = Math.sin(enemy.animPhase * 2) * 6;
+            }
+        }
+
+        function renderEnemyModel(ctx, enemy) {
+            ctx.save();
+            ctx.translate(enemy.x, enemy.y + (enemy.bobOffsetY || 0));
+
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+            ctx.beginPath();
+            ctx.ellipse(0, 26 * enemy.scale, 18 * enemy.scale, 6 * enemy.scale, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (enemy.shape === 'boss_humanoid') {
+                const auraRadius = (34 + Math.sin(enemy.animPhase * 2) * 4) * enemy.scale;
+                const grad = ctx.createRadialGradient(0, -5 * enemy.scale, 5, 0, -5 * enemy.scale, auraRadius);
+                grad.addColorStop(0, 'rgba(124, 77, 255, 0.35)');
+                grad.addColorStop(1, 'rgba(49, 27, 146, 0)');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(0, -5 * enemy.scale, auraRadius, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            enemy.parts.forEach(part => renderSingleModelPart(ctx, part, enemy.animPhase));
+            ctx.restore();
+        }
+
+        function renderSingleModelPart(ctx, part, phase) {
+            ctx.save();
+            if (part.anim === 'arm_l') ctx.translate(0, Math.sin(phase) * 3);
+            if (part.anim === 'arm_r') ctx.translate(0, -Math.sin(phase) * 3);
+            if (part.anim === 'wing_l' || part.anim === 'wing_r') ctx.scale(1, 0.7 + Math.cos(phase * 3) * 0.3);
+            if (part.anim === 'cape') ctx.scale(1 + Math.sin(phase * 1.5) * 0.06, 1);
+
+            if (part.glow) {
+                ctx.shadowBlur = 12;
+                ctx.shadowColor = part.color;
+            }
+
+            ctx.fillStyle = part.color;
+            if (part.stroke) {
+                ctx.strokeStyle = part.stroke;
+                ctx.lineWidth = 2;
+            }
+
+            if (part.type === 'slime_body') {
+                const r = part.radius;
+                const squash = Math.sin(phase * 1.5) * (r * 0.08);
+                const grad = ctx.createRadialGradient(-r * 0.3, -r * 0.4, r * 0.1, 0, 0, r * 1.2);
+                grad.addColorStop(0, part.lightColor);
+                grad.addColorStop(0.55, part.color);
+                grad.addColorStop(1, part.darkColor);
+                ctx.fillStyle = grad;
+
+                ctx.beginPath();
+                ctx.ellipse(0, 4, r + squash, r - squash, 0, Math.PI, 0);
+                ctx.quadraticCurveTo(r + squash, r * 0.65, 0, r * 0.65);
+                ctx.quadraticCurveTo(-(r + squash), r * 0.65, -(r + squash), 4);
+                ctx.fill();
+                ctx.strokeStyle = part.darkColor;
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+                ctx.beginPath();
+                ctx.ellipse(-r * 0.35, -r * 0.32, r * 0.22, r * 0.12, -0.5, 0, Math.PI * 2);
+                ctx.fill();
+            } else if (part.type === 'rect') {
+                ctx.fillRect(part.offsetX, part.offsetY, part.width, part.height);
+                if (part.stroke) ctx.strokeRect(part.offsetX, part.offsetY, part.width, part.height);
+            } else if (part.type === 'round_rect') {
+                ctx.beginPath();
+                ctx.roundRect(part.offsetX, part.offsetY, part.width, part.height, part.radius || 4);
+                ctx.fill();
+                if (part.stroke) ctx.stroke();
+            } else if (part.type === 'circle') {
+                ctx.beginPath();
+                ctx.arc(part.offsetX, part.offsetY, part.radius, 0, Math.PI * 2);
+                ctx.fill();
+                if (part.stroke) ctx.stroke();
+            } else if (part.type === 'polygon') {
+                ctx.beginPath();
+                part.points.forEach((pt, idx) => idx === 0 ? ctx.moveTo(pt[0], pt[1]) : ctx.lineTo(pt[0], pt[1]));
+                ctx.closePath();
+                ctx.fill();
+                if (part.stroke) ctx.stroke();
+            }
+            ctx.restore();
+        }
+        function triggerModelHitFlash(enemy) {
+            if (enemy.isDead) return;
+            enemy.isHitFlashing = true;
+            enemy.hitFlashTimer = 0.1;
+        }
+
+        function updateEnemyHitFlashTimer(enemy, deltaTime) {
+            if (enemy.isDead) {
+                enemy.isHitFlashing = false;
+                enemy.hitFlashTimer = 0;
+                return;
+            }
+            if (enemy.isHitFlashing) {
+                enemy.hitFlashTimer -= deltaTime;
+                if (enemy.hitFlashTimer <= 0) {
+                    enemy.isHitFlashing = false;
+                    enemy.hitFlashTimer = 0;
+                }
+            }
+        }
+
+        function renderHitFlashOverlay(ctx, enemy) {
+            if (enemy.isDead || !enemy.isHitFlashing || enemy.hitFlashTimer <= 0) return;
+            ctx.save();
+            ctx.translate(enemy.x, enemy.y + (enemy.bobOffsetY || 0));
+            const alpha = Math.min(0.65, (enemy.hitFlashTimer / 0.1) * 0.65);
+            ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+            ctx.beginPath();
+            ctx.arc(0, 0, 22 * enemy.scale, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function spawnDamagePopup(x, y, amount, isSkill = false) {
+            gameState.damagePopups.push({
+                x: x + (Math.random() - 0.5) * 16,
+                y: y - 15,
+                text: `-${amount}`,
+                color: isSkill ? '#FF5252' : '#FFF59D',
+                scale: isSkill ? 1.35 : 1.0,
+                life: 0.65,
+                maxLife: 0.65
+            });
+        }
+
+        function updateDamagePopups(deltaTime) {
+            for (let i = gameState.damagePopups.length - 1; i >= 0; i--) {
+                const p = gameState.damagePopups[i];
+                p.life -= deltaTime;
+                if (p.life <= 0) {
+                    gameState.damagePopups.splice(i, 1);
+                    continue;
+                }
+                p.y -= 42 * deltaTime;
+            }
+        }
+
+        function renderDamagePopups(ctx) {
+            gameState.damagePopups.forEach(p => {
+                const alpha = Math.min(1, (p.life / p.maxLife) * 1.4);
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, alpha);
+                ctx.font = `bold ${Math.round(16 * p.scale)}px 'Segoe UI', sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+                ctx.lineWidth = 3;
+                ctx.strokeText(p.text, p.x, p.y);
+                ctx.fillStyle = p.color;
+                ctx.fillText(p.text, p.x, p.y);
+                ctx.restore();
+            });
+        }
+        function spawnVisualEffect(x, y, type = 'hit') {
+            if (type === 'meteor') {
+                gameState.screenShake = 0.25;
+                for (let i = 0; i < 18; i++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const speed = 50 + Math.random() * 140;
+                    gameState.effects.push({
+                        x, y,
+                        vx: Math.cos(angle) * speed,
+                        vy: Math.sin(angle) * speed,
+                        radius: 4 + Math.random() * 6,
+                        color: i % 2 === 0 ? '#FF5722' : '#FFD54F',
+                        life: 0.45,
+                        maxLife: 0.45
+                    });
+                }
+            } else if (type === 'boost') {
+                gameState.screenShake = 0.12;
+                gameState.effects.push({
+                    x, y,
+                    isRing: true,
+                    radius: 10,
+                    maxRadius: 65,
+                    color: '#40C4FF',
+                    life: 0.3,
+                    maxLife: 0.3
+                });
+            } else if (type === 'breach') {
+                gameState.screenShake = 0.25;
+                gameState.effects.push({
+                    x, y,
+                    isRing: true,
+                    radius: 12,
+                    maxRadius: 80,
+                    color: '#FF1744',
+                    life: 0.35,
+                    maxLife: 0.35
+                });
+            } else {
+                for (let i = 0; i < 6; i++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const speed = 40 + Math.random() * 80;
+                    gameState.effects.push({
+                        x, y,
+                        vx: Math.cos(angle) * speed,
+                        vy: Math.sin(angle) * speed,
+                        radius: 2.5 + Math.random() * 3,
+                        color: '#FFF59D',
+                        life: 0.25,
+                        maxLife: 0.25
+                    });
+                }
+            }
+        }
+
+        function updateVisualEffects(deltaTime) {
+            if (gameState.screenShake > 0) {
+                gameState.screenShake = Math.max(0, gameState.screenShake - deltaTime);
+            }
+            for (let i = gameState.effects.length - 1; i >= 0; i--) {
+                const ef = gameState.effects[i];
+                ef.life -= deltaTime;
+                if (ef.life <= 0) {
+                    gameState.effects.splice(i, 1);
+                    continue;
+                }
+                if (ef.isRing) {
+                    const progress = 1 - (ef.life / ef.maxLife);
+                    ef.radius = 10 + (ef.maxRadius - 10) * progress;
+                } else {
+                    ef.x += ef.vx * deltaTime;
+                    ef.y += ef.vy * deltaTime;
+                }
+            }
+        }
+
+        function renderVisualEffects(ctx) {
+            gameState.effects.forEach(ef => {
+                const alpha = Math.max(0, ef.life / ef.maxLife);
+                ctx.save();
+                ctx.globalAlpha = alpha;
+                if (ef.isRing) {
+                    ctx.strokeStyle = ef.color;
+                    ctx.lineWidth = 4;
+                    ctx.beginPath();
+                    ctx.arc(ef.x, ef.y, ef.radius, 0, Math.PI * 2);
+                    ctx.stroke();
+                } else {
+                    ctx.fillStyle = ef.color;
+                    ctx.beginPath();
+                    ctx.arc(ef.x, ef.y, ef.radius * alpha, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+            });
+        }
+        function initBackgroundStars() {
+            gameState.bgStars = Array.from({ length: 35 }, () => ({
+                x: Math.random() * 800,
+                y: Math.random() * 260,
+                r: 0.8 + Math.random() * 1.5,
+                alpha: 0.3 + Math.random() * 0.7
+            }));
+        }
+
+        function renderBackgroundScene(ctx, width, height) {
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
+            skyGrad.addColorStop(0, '#0f1426');
+            skyGrad.addColorStop(0.65, '#1b2540');
+            skyGrad.addColorStop(1, '#141926');
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, width, height);
+
+            gameState.bgStars.forEach(s => {
+                ctx.fillStyle = `rgba(255, 255, 255, ${s.alpha})`;
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            ctx.fillStyle = '#131a2e';
+            ctx.beginPath();
+            ctx.moveTo(0, 320);
+            ctx.lineTo(140, 210);
+            ctx.lineTo(290, 290);
+            ctx.lineTo(480, 190);
+            ctx.lineTo(660, 280);
+            ctx.lineTo(800, 220);
+            ctx.lineTo(800, 480);
+            ctx.lineTo(0, 480);
+            ctx.closePath();
+            ctx.fill();
+
+            const groundGrad = ctx.createLinearGradient(0, 310, 0, height);
+            groundGrad.addColorStop(0, '#1c2438');
+            groundGrad.addColorStop(1, '#111521');
+            ctx.fillStyle = groundGrad;
+            ctx.fillRect(0, 310, width, height - 310);
+
+            const lineX = GAME_CONFIG.DEFENSE_LINE_X;
+            const isDanger = (gameState.baseHp / gameState.maxBaseHp) <= 0.35;
+            const barrierGrad = ctx.createLinearGradient(lineX, 0, lineX + 35, 0);
+            barrierGrad.addColorStop(0, isDanger ? 'rgba(255, 23, 68, 0.45)' : 'rgba(64, 196, 255, 0.35)');
+            barrierGrad.addColorStop(1, 'rgba(64, 196, 255, 0)');
+            ctx.fillStyle = barrierGrad;
+            ctx.fillRect(lineX, 0, 35, height);
+
+            ctx.strokeStyle = isDanger ? 'rgba(255, 82, 82, 0.8)' : 'rgba(130, 177, 255, 0.65)';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(lineX, 0);
+            ctx.lineTo(lineX, height);
+            ctx.stroke();
+
+            // コンボ表示
+            if (gameState.comboCount >= 2) {
+                ctx.save();
+                ctx.font = "bold 20px 'Segoe UI', sans-serif";
+                ctx.fillStyle = '#FFD54F';
+                ctx.shadowBlur = 8;
+                ctx.shadowColor = 'rgba(255, 213, 79, 0.6)';
+                ctx.fillText(`${gameState.comboCount} COMBO! (+${Math.min(50, gameState.comboCount * 5)}% 石)`, 80, 36);
+                ctx.restore();
+            }
+        }
+        function getStageWaveComposition(stageNumber) {
+            if (stageNumber % 10 === 0) {
+                return [
+                    { modelId: 'enemy_shadow_lord', count: 1 },
+                    { modelId: 'enemy_cyber_drone', count: 2 }
+                ];
+            } else if (stageNumber >= 5) {
+                return [
+                    { modelId: 'enemy_armored_golem', count: Math.min(3, Math.floor(stageNumber / 3)) },
+                    { modelId: 'enemy_cyber_drone', count: Math.min(4, Math.floor(stageNumber / 2)) },
+                    { modelId: 'enemy_basic', count: 3 }
+                ];
+            } else {
+                return [
+                    { modelId: 'enemy_basic', count: 2 + stageNumber },
+                    { modelId: 'enemy_cyber_drone', count: stageNumber >= 3 ? 1 : 0 }
+                ];
+            }
+        }
+
+        function createFullEnemyEntity(modelId, x, y, stageNumber) {
+            const spec = ENEMY_MODEL_CATALOG[modelId] || ENEMY_MODEL_CATALOG.enemy_basic;
+            const model = createEnemyModelInstance(modelId, x, y);
+            const stageMultiplier = 1 + (stageNumber - 1) * 0.18;
+
+            return {
+                ...model,
+                maxHp: Math.floor(spec.baseHp * stageMultiplier),
+                currentHp: Math.floor(spec.baseHp * stageMultiplier),
+                speed: spec.speed,
+                dropStones: Math.floor((15 + stageNumber * 2) * spec.scale),
+                isDead: false,
+                aiTimer: 0
+            };
+        }
+
+        function spawnEnemiesForStage(stageNumber) {
+            gameState.enemies = [];
+            const composition = getStageWaveComposition(stageNumber);
+            const canvasWidth = document.getElementById('game-canvas')?.width || 800;
+
+            composition.forEach(group => {
+                for (let i = 0; i < group.count; i++) {
+                    const spawnX = canvasWidth + 50 + (i * 85) + Math.random() * 40;
+                    const spawnY = 110 + Math.random() * 270;
+                    gameState.enemies.push(createFullEnemyEntity(group.modelId, spawnX, spawnY, stageNumber));
+                }
+            });
+        }
+        function handleDefenseLineBreach(enemy) {
+            enemy.isDead = true;
+            enemy.isHitFlashing = false;
+            gameState.comboCount = 0;
+            gameState.baseHp = Math.max(0, gameState.baseHp - enemy.breachDamage);
+
+            SoundFX.play('damage');
+            spawnVisualEffect(GAME_CONFIG.DEFENSE_LINE_X, enemy.y, 'breach');
+            updateBaseHpUI();
+            showSystemMessage(`⚠️ ${enemy.name} に防衛ラインを突破された！（-${enemy.breachDamage} HP）`);
+
+            if (gameState.baseHp <= 0) {
+                onGameOver();
+            } else if (getAliveEnemiesCount() === 0) {
+                onStageClear();
+            }
+        }
+
+        function updateEnemiesAI(deltaTime) {
+            if (gameState.isStageCleared || gameState.isGameOver || gameState.isTransitioning) return;
+
+            if (gameState.comboTimer > 0) {
+                gameState.comboTimer -= deltaTime;
+                if (gameState.comboTimer <= 0) gameState.comboCount = 0;
+            }
+
+            gameState.enemies.forEach(enemy => {
+                if (enemy.isDead) return;
+                updateEnemyModelAnimation(enemy, deltaTime);
+                updateEnemyHitFlashTimer(enemy, deltaTime);
+
+                if (enemy.modelId === 'enemy_cyber_drone') {
+                    enemy.aiTimer += deltaTime * 4;
+                    enemy.x -= enemy.speed * 45 * deltaTime;
+                    enemy.y = Math.max(80, Math.min(410, enemy.y + Math.sin(enemy.aiTimer) * 90 * deltaTime));
+                } else if (enemy.modelId === 'enemy_armored_golem') {
+                    enemy.aiTimer += deltaTime * 3;
+                    enemy.x -= enemy.speed * (20 + Math.abs(Math.sin(enemy.aiTimer)) * 35) * deltaTime;
+                } else if (enemy.modelId === 'enemy_shadow_lord') {
+                    if (enemy.x > 240) enemy.x -= enemy.speed * 42 * deltaTime;
+                    else {
+                        enemy.x -= enemy.speed * 14 * deltaTime;
+                        enemy.aiTimer += deltaTime * 2;
+                        enemy.y += Math.cos(enemy.aiTimer) * 40 * deltaTime;
+                    }
+                } else {
+                    enemy.x -= enemy.speed * 40 * deltaTime;
+                }
+
+                if (enemy.x <= GAME_CONFIG.DEFENSE_LINE_X) {
+                    handleDefenseLineBreach(enemy);
+                }
+            });
+        }
+
+        function renderEnemyHpBar(ctx, enemy) {
+            if (enemy.isDead) return;
+            const barWidth = 44 * enemy.scale;
+            const barHeight = 6;
+            const offsetY = -36 * enemy.scale;
+            const hpRatio = Math.max(0, enemy.currentHp / enemy.maxHp);
+
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+            ctx.fillRect(enemy.x - barWidth / 2 - 1, enemy.y + offsetY - 1, barWidth + 2, barHeight + 2);
+
+            ctx.fillStyle = hpRatio > 0.3 ? '#00E676' : '#FF1744';
+            ctx.fillRect(enemy.x - barWidth / 2, enemy.y + offsetY, barWidth * hpRatio, barHeight);
+        }
+        function tryExecuteStoneAction(actionKey, callback) {
+            if (gameState.isTransitioning || gameState.isStageCleared || gameState.isGameOver) return false;
+
+            const cost = getActionCost(actionKey);
+            if (!hasEnoughStones(cost)) {
+                showSystemMessage(`石が足りません（必要: ${cost} / 所持: ${getCurrentStones()}）`);
+                updateActionButtonsAvailability();
+                return false;
+            }
+
+            if (consumeStones(cost)) {
+                callback();
+                updateActionButtonsAvailability();
+                return true;
+            }
+            return false;
+        }
+
+        function castMeteorStrike() {
+            const visibleEnemies = gameState.enemies.filter(e => !e.isDead && e.x <= 820);
+            if (visibleEnemies.length === 0) {
+                showSystemMessage('画面内に攻撃できる敵がいません');
+                return;
+            }
+            tryExecuteStoneAction('METEOR_STRIKE', () => {
+                SoundFX.play('skill');
+                const damage = 120 + (gameState.currentStage * 15) + (gameState.attackLevel - 1) * 25;
+                visibleEnemies.forEach(enemy => {
+                    spawnVisualEffect(enemy.x, enemy.y, 'meteor');
+                    applyDamageToEnemy(enemy, damage, true);
+                });
+                showSystemMessage(`☄️ メテオ発動！全敵に ${damage} ダメージ！`);
+            });
+        }
+
+        function castAttackBoost() {
+            // 画面内の最も防衛ライン（左側）に迫っている敵を優先ターゲット
+            const visibleEnemies = gameState.enemies
+                .filter(e => !e.isDead && e.x <= 820)
+                .sort((a, b) => a.x - b.x);
+            const target = visibleEnemies[0];
+
+            if (!target) {
+                showSystemMessage('画面内に攻撃できる敵がいません');
+                return;
+            }
+
+            tryExecuteStoneAction('ATTACK_BOOST', () => {
+                SoundFX.play('skill');
+                const damage = 200 + (gameState.currentStage * 20) + (gameState.attackLevel - 1) * 40;
+                spawnVisualEffect(target.x, target.y, 'boost');
+                applyDamageToEnemy(target, damage, true);
+                showSystemMessage(`⚡ ${target.name} に ${damage} の強撃！`);
+            });
+        }
+        function applyDamageToEnemy(enemy, amount, isSkill = false) {
+            if (enemy.isDead) return;
+
+            const dmg = sanitizeStoneAmount(amount);
+            enemy.currentHp = Math.max(0, enemy.currentHp - dmg);
+            triggerModelHitFlash(enemy);
+            spawnDamagePopup(enemy.x, enemy.y - 12 * enemy.scale, dmg, isSkill);
+
+            if (enemy.currentHp <= 0) {
+                handleEnemyDefeated(enemy);
+            }
+        }
+
+        function getAliveEnemiesCount() {
+            return gameState.enemies.filter(e => !e.isDead).length;
+        }
+
+        function handleEnemyDefeated(enemy) {
+            enemy.isDead = true;
+            enemy.isHitFlashing = false;
+            enemy.hitFlashTimer = 0;
+
+            gameState.comboCount += 1;
+            gameState.comboTimer = 2.5;
+            const comboBonusRate = 1 + Math.min(0.5, (gameState.comboCount - 1) * 0.05);
+            const earnedStones = Math.floor(enemy.dropStones * comboBonusRate);
+
+            SoundFX.play('kill');
+            addStones(earnedStones);
+
+            if (getAliveEnemiesCount() === 0 && !gameState.isGameOver) {
+                onStageClear();
+            }
+        }
+
+        function handleCanvasAttack(clickX, clickY) {
+            if (gameState.isStageCleared || gameState.isGameOver || gameState.isTransitioning) return;
+
+            const baseDamage = 35 + (gameState.currentStage * 5) + (gameState.attackLevel - 1) * 15;
+            for (let i = gameState.enemies.length - 1; i >= 0; i--) {
+                const enemy = gameState.enemies[i];
+                if (enemy.isDead || enemy.x > 820) continue;
+
+                const hitRadius = 34 * enemy.scale;
+                if (Math.hypot(clickX - enemy.x, clickY - enemy.y) <= hitRadius) {
+                    SoundFX.play('hit');
+                    spawnVisualEffect(clickX, clickY, 'hit');
+                    applyDamageToEnemy(enemy, baseDamage, false);
+                    break;
+                }
+            }
+        }
+        let lastFrameTime = 0;
+
+        function startGameLoop() {
+            if (window.stageLoopId) {
+                cancelAnimationFrame(window.stageLoopId);
+                window.stageLoopId = null;
+            }
+            lastFrameTime = performance.now();
+            window.stageLoopId = requestAnimationFrame(gameLoopTick);
+        }
+
+        function gameLoopTick(timestamp) {
+            const deltaTime = Math.min(0.1, (timestamp - lastFrameTime) / 1000);
+            lastFrameTime = timestamp;
+
+            updateEnemiesAI(deltaTime);
+            updateVisualEffects(deltaTime);
+            updateDamagePopups(deltaTime);
+            renderGameFrame();
+
+            if (!gameState.isStageCleared && !gameState.isGameOver && !gameState.isTransitioning) {
+                window.stageLoopId = requestAnimationFrame(gameLoopTick);
+            } else {
+                window.stageLoopId = null;
+            }
+        }
+
+        function renderGameFrame() {
+            const canvas = document.getElementById('game-canvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+
+            ctx.save();
+            if (gameState.screenShake > 0) {
+                const mag = gameState.screenShake * 24;
+                ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+            }
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            renderBackgroundScene(ctx, canvas.width, canvas.height);
+
+            gameState.enemies.forEach(enemy => {
+                if (!enemy.isDead) {
+                    renderEnemyModel(ctx, enemy);
+                    renderHitFlashOverlay(ctx, enemy);
+                    renderEnemyHpBar(ctx, enemy);
+                }
+            });
+
+            renderVisualEffects(ctx);
+            renderDamagePopups(ctx);
+            ctx.restore();
+        }
+        function showClearModal(rewardStones) {
+            const modal = document.getElementById('stage-clear-modal');
+            const rewardText = document.getElementById('clear-reward-amount');
+            const nextBtn = document.getElementById('btn-next-stage');
+            const retryBtn = document.getElementById('btn-retry-stage');
+
+            if (rewardText) rewardText.textContent = `+${sanitizeStoneAmount(rewardStones)}`;
+            if (nextBtn) nextBtn.disabled = false;
+            if (retryBtn) retryBtn.disabled = false;
+
+            if (modal) {
+                modal.style.display = 'flex';
+                modal.style.pointerEvents = 'auto';
+            }
+            saveGameProgress();
+        }
+
+        let messageTimer = null;
+
+        function showSystemMessage(text) {
+            const msgEl = document.getElementById('system-message');
+            if (!msgEl) return;
+
+            msgEl.textContent = text;
+            msgEl.style.opacity = '1';
+
+            if (messageTimer) clearTimeout(messageTimer);
+            messageTimer = setTimeout(() => {
+                msgEl.style.opacity = '0';
+            }, 2000);
+        }
+
+        function bindUIEvents() {
+            const nextBtn = document.getElementById('btn-next-stage');
+            const retryBtn = document.getElementById('btn-retry-stage');
+            const gameoverRetryBtn = document.getElementById('btn-gameover-retry');
+            const upgradeBtn = document.getElementById('btn-upgrade-atk');
+            const boostBtn = document.getElementById('btn-skill-boost');
+            const meteorBtn = document.getElementById('btn-skill-meteor');
+
+            if (nextBtn) nextBtn.onclick = (e) => { e.stopPropagation(); goToNextStage(); };
+            if (retryBtn) retryBtn.onclick = (e) => { e.stopPropagation(); retryCurrentStage(); };
+            if (gameoverRetryBtn) gameoverRetryBtn.onclick = (e) => { e.stopPropagation(); retryCurrentStage(); };
+            if (upgradeBtn) upgradeBtn.onclick = () => upgradeAttackPower();
+            if (boostBtn) boostBtn.onclick = () => castAttackBoost();
+            if (meteorBtn) meteorBtn.onclick = () => castMeteorStrike();
+        }
+
+        function bindCanvasEvents() {
+            const canvas = document.getElementById('game-canvas');
+            if (!canvas) return;
+
+            canvas.onclick = (e) => {
+                const rect = canvas.getBoundingClientRect();
+                const scaleX = canvas.width / rect.width;
+                const scaleY = canvas.height / rect.height;
+                const clickX = (e.clientX - rect.left) * scaleX;
+                const clickY = (e.clientY - rect.top) * scaleY;
+                handleCanvasAttack(clickX, clickY);
+            };
+        }
+
+        const SAVE_STORAGE_KEY = 'game_save_data_v3';
+
+        function saveGameProgress() {
+            const payload = {
+                currentStage: Math.max(1, Math.floor(Number(gameState.currentStage) || 1)),
+                stones: getCurrentStones(),
+                attackLevel: Math.max(1, Math.floor(Number(gameState.attackLevel) || 1)),
+                savedAt: Date.now()
+            };
+            try {
+                localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(payload));
+            } catch (err) {
+                console.warn('セーブデータの保存に失敗しました:', err);
+            }
+        }
+
+        function loadGameProgress() {
+            try {
+                const raw = localStorage.getItem(SAVE_STORAGE_KEY);
+                if (!raw) return;
+
+                const data = JSON.parse(raw);
+                gameState.currentStage = Math.max(1, Math.floor(Number(data.currentStage) || 1));
+                gameState.stones = sanitizeStoneAmount(data.stones);
+                gameState.attackLevel = Math.max(1, Math.floor(Number(data.attackLevel) || 1));
+            } catch (err) {
+                console.warn('セーブデータの読み込みに失敗しました:', err);
+                gameState.currentStage = 1;
+                gameState.stones = GAME_CONFIG.INITIAL_STONES;
+                gameState.attackLevel = 1;
+            }
+        }
+
+        function bootstrapGame() {
+            loadGameProgress();
+            bindUIEvents();
+            bindCanvasEvents();
+            syncAllUIWithState();
+            resetStageState();
+            initStage(gameState.currentStage);
+        }
+
+        window.addEventListener('DOMContentLoaded', bootstrapGame);
+    </script>
+</body>
+</html>
