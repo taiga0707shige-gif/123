@@ -1,0 +1,1051 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>中世幻想ドラクエ風ソシャゲ RPG (最適化・安定版)</title>
+<style>
+  :root {
+    --parchment: #f5ebd6; --parchment-dark: #e2d1b0;
+    --ink: #24170e; --gold: #d4af37; --gold-bright: #ffe484;
+    --border-ornate: #8c6d3f; --dq-bg: #080814;
+    --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px);
+  }
+  * {
+    box-sizing: border-box; margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif;
+    -webkit-tap-highlight-color: transparent; user-select: none;
+  }
+  html, body {
+    width: 100vw; height: 100dvh;
+    background: radial-gradient(circle at 50% 40%, #2e261f 0%, #120e0b 100%);
+    color: var(--parchment); display: flex; flex-direction: column; overflow: hidden;
+    padding: var(--safe-t) 0 var(--safe-b) 0;
+  }
+  header {
+    background: linear-gradient(to bottom, #382a1d, #1f1710);
+    border-bottom: 3px solid var(--border-ornate); padding: 8px 14px;
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; flex-shrink: 0;
+  }
+  .resources { display: flex; gap: 12px; font-size: 0.96rem; font-weight: bold; flex-wrap: wrap; }
+  .res-item span { color: var(--gold-bright); margin-left: 3px; }
+  button {
+    background: linear-gradient(to bottom, #63482b, #3d2b18); color: var(--parchment);
+    border: 2px solid var(--gold); padding: 6px 12px; min-height: 40px; border-radius: 8px;
+    cursor: pointer; font-weight: bold; font-size: 0.88rem;
+  }
+  button:active:not(:disabled) { transform: scale(0.96); filter: brightness(1.2); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .main-layout { flex: 1; display: flex; padding: 10px 14px; gap: 12px; overflow: hidden; }
+  .left-map-pane {
+    flex: 2.2; background: radial-gradient(circle at 50% 30%, #fbf3e4 0%, #d2b688 100%);
+    color: var(--ink); border: 4px double var(--border-ornate); border-radius: 12px;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .map-header {
+    background: rgba(43, 29, 18, 0.16); padding: 8px 12px; border-bottom: 2px solid rgba(140, 109, 63, 0.45);
+    display: flex; justify-content: space-between; align-items: center; font-weight: bold; font-size: 0.92rem;
+  }
+  .env-banner {
+    background: #2b1d12; color: var(--gold-bright); padding: 5px 12px; font-size: 0.82rem; font-weight: bold;
+    border-bottom: 2px solid var(--gold); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px;
+  }
+  .map-scroll-area { flex: 1; overflow-y: auto; position: relative; }
+  .map-canvas { position: relative; width: 100%; }
+  .map-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+  .stage-node { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; cursor: pointer; z-index: 2; }
+  .node-circle {
+    width: 60px; height: 60px; background: radial-gradient(circle, #fff, #f2e8d5);
+    border: 3px solid var(--ink); border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font-weight: bold; font-size: 1rem; writing-mode: vertical-rl;
+  }
+  .stage-node.boss .node-circle { width: 78px; height: 78px; background: radial-gradient(circle, #9e1919, #360707); color: var(--gold-bright); border-color: var(--gold); }
+  .stage-node.cleared .node-circle { background: #cfc4ae; color: #5c5040; }
+  .stage-node.current .node-circle { background: #ffe082; border-color: #c0392b; box-shadow: 0 0 18px rgba(192, 57, 43, 0.9); }
+  .stage-node.locked { opacity: 0.5; cursor: not-allowed; }
+  .node-label { margin-top: 4px; font-size: 0.8rem; font-weight: bold; background: #fbf3e4; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--border-ornate); }
+  .right-menu-pane {
+    flex: 1; min-width: 310px; max-width: 420px; background: linear-gradient(to bottom, #2c2219, #1c150f);
+    border: 3px solid var(--border-ornate); border-radius: 12px; padding: 10px;
+    display: flex; flex-direction: column; justify-content: space-between; align-items: center; gap: 8px; overflow-y: auto;
+  }
+  .gacha-circle-btn {
+    width: 96px; height: 96px; border-radius: 50%; flex-shrink: 0;
+    background: radial-gradient(circle, #a82828 0%, #240505 100%);
+    border: 4px double var(--gold-bright); color: var(--gold-bright);
+    font-size: 1.18rem; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .dq-window { background: var(--dq-bg); color: #fff; border: 3px solid #fff; border-radius: 8px; padding: 8px 10px; line-height: 1.4; }
+  .fav-showcase { width: 100%; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .bottom-menu-grid { width: 100%; display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+  .menu-rect-btn { background: linear-gradient(to bottom, var(--parchment), var(--parchment-dark)); color: var(--ink); border-color: var(--border-ornate); position: relative; }
+  .badge-dot { position: absolute; top: -5px; right: -5px; background: #e53935; color: #fff; font-size: 0.72rem; padding: 1px 6px; border-radius: 10px; border: 1px solid #fff; }
+  @media (max-width: 820px) {
+    .main-layout { flex-direction: column; }
+    .right-menu-pane { max-width: 100%; min-width: 0; flex: none; flex-direction: row; flex-wrap: wrap; }
+    .bottom-menu-grid { grid-template-columns: repeat(4, 1fr); }
+  }
+  .modal-overlay { position: fixed; inset: 0; background: rgba(10, 8, 6, 0.88); display: none; align-items: center; justify-content: center; z-index: 100; padding: 10px; }
+  .modal-overlay.active { display: flex; }
+  .modal-window { background: var(--parchment); color: var(--ink); border: 4px double var(--border-ornate); border-radius: 12px; width: 100%; max-width: 1040px; max-height: 92dvh; display: flex; flex-direction: column; overflow: hidden; }
+  .modal-header { background: #2b1d12; color: var(--gold-bright); padding: 8px 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; }
+  .modal-body { padding: 12px; overflow-y: auto; flex: 1; }
+  .modal-footer-fixed { background: #1a120b; border-top: 2px solid var(--gold); padding: 8px 12px; display: flex; gap: 8px; }
+  .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+  .parchment-card { background: #fbf5e8; border: 2px solid var(--border-ornate); border-radius: 8px; padding: 8px; text-align: center; display: flex; flex-direction: column; justify-content: space-between; }
+  .parchment-card.sr-card { border-color: #0288d1; background: #e1f5fe; }
+  .parchment-card.ssr-card { border-color: #c2185b; background: #fff0f6; }
+  .parchment-card.ur-card { border-color: #9c27b0; background: #f8ebfc; }
+  .parchment-card.lr-card { border-color: #d50000; background: #fff8e1; }
+  .parchment-card.unowned { opacity: 0.45; filter: grayscale(0.95); }
+  .rarity-R { color: #5c6b73; font-weight: bold; } .rarity-SR { color: #0288d1; font-weight: bold; }
+  .rarity-SSR { color: #d81b60; font-weight: bold; } .rarity-UR { color: #8e24aa; font-weight: 900; } .rarity-LR { color: #d50000; font-weight: 900; }
+  .elem-tag { display: inline-block; padding: 1px 5px; border-radius: 4px; font-size: 0.74rem; font-weight: bold; color: #fff; }
+  .elem-火 { background: #d32f2f; } .elem-水 { background: #1976d2; } .elem-風 { background: #388e3c; } .elem-光 { background: #fbc02d; color: #222; } .elem-闇 { background: #512da8; }
+  .job-tag, .awake-tag { display: inline-block; padding: 1px 5px; border-radius: 4px; font-size: 0.72rem; font-weight: bold; background: #3e2723; color: #ffe082; }
+  .awake-tag { background: #ff6f00; color: #fff; }
+  .pixel-art { image-rendering: pixelated; border: 2px solid var(--border-ornate); border-radius: 6px; background: #14110e; display: block; margin: 4px auto; }
+  .mini-btn { padding: 4px 8px; min-height: 36px; font-size: 0.82rem; }
+  .filter-bar { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+  .gacha-anim-overlay { position: fixed; inset: 0; background: rgba(5, 4, 14, 0.96); z-index: 350; display: none; flex-direction: column; align-items: center; justify-content: center; color: #fff; text-align: center; padding: 20px; cursor: pointer; }
+  .gacha-anim-overlay.active { display: flex; }
+  .gacha-skip-btn { position: absolute; top: 16px; right: 16px; z-index: 360; }
+  .gacha-counter-badge { position: absolute; top: 16px; left: 16px; font-weight: bold; color: var(--gold-bright); }
+  .gacha-single-reveal { max-width: 360px; width: 100%; padding: 18px; border-radius: 14px; background: #1c140e; border: 3px solid var(--gold); }
+  .dq-battle-screen { background: #0a0a1a; color: #fff; border: 3px solid #fff; border-radius: 8px; padding: 8px; margin-bottom: 8px; }
+  .battle-hud-bar { display: flex; justify-content: space-between; background: #101028; border: 1px solid #5c6bc0; border-radius: 6px; padding: 5px 8px; margin-bottom: 6px; font-size: 0.82rem; flex-wrap: wrap; }
+  .party-cards-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 6px; }
+  .dq-member-box { background: #080814; border: 2px solid #fff; border-radius: 6px; padding: 6px; font-size: 0.8rem; display: flex; align-items: center; gap: 6px; }
+  .dq-member-box.active-turn { border-color: #ffd700; background: #16162b; }
+  .dq-member-box.dead { border-color: #d32f2f; opacity: 0.6; }
+  .hp-bar-wrap { width: 100%; height: 8px; background: #222; border: 1px solid #fff; border-radius: 4px; overflow: hidden; margin: 2px 0; }
+  .hp-fill-enemy { height: 100%; background: #ff5252; } .hp-fill-party { height: 100%; background: #69f0ae; }
+  .dmg-popup { position: absolute; top: 25%; left: 50%; transform: translate(-50%, -50%); font-size: 1.8rem; font-weight: 900; color: #ffeb3b; text-shadow: 2px 2px 0 #000; pointer-events: none; }
+  .dq-bottom-grid { display: grid; grid-template-columns: 1fr 1.6fr; gap: 8px; }
+  .dq-cmd-menu { display: flex; flex-direction: column; gap: 5px; }
+  .dq-cmd-btn { background: #080814; color: #fff; border: 2px solid #fff; text-align: left; }
+  .dq-log-box { height: 165px; overflow-y: auto; font-size: 0.86rem; }
+  .toast-banner { position: fixed; top: 54px; left: 50%; transform: translateX(-50%) translateY(-160%); background: #1c140e; border: 2px solid var(--gold-bright); color: var(--gold-bright); padding: 8px 18px; border-radius: 20px; font-weight: bold; z-index: 400; transition: transform 0.3s; pointer-events: none; }
+  .toast-banner.show { transform: translateX(-50%) translateY(0); }
+  .friend-input, select { width: 100%; padding: 8px; border-radius: 6px; border: 1px solid var(--border-ornate); background: #fffdf9; color: var(--ink); user-select: text; }
+  .event-choice-btn { width: 100%; text-align: left; padding: 10px; margin-bottom: 6px; background: #1a237e; border-color: #80d8ff; }
+</style>
+</head>
+<body>
+<div class="toast-banner" id="toast-banner"></div>
+<header>
+  <div class="resources">
+    <div class="res-item">💎 聖晶石:<span id="stone-count">3000</span></div>
+    <div class="res-item">📕 魔導書:<span id="book-count">30</span></div>
+    <div class="res-item">🪙 黄金貨:<span id="gold-count">1000</span></div>
+    <div class="res-item">🎯天井:<span id="pity-count">0</span>/100</div>
+  </div>
+  <div style="display:flex; gap:5px; flex-wrap:wrap;">
+    <button id="btn-sound-toggle" onclick="toggleSound()">🔊 音:ON</button>
+    <button onclick="claimDailyBonus()">🎁 日替報酬</button>
+    <button onclick="downloadSave()">📜 記録</button>
+    <button onclick="document.getElementById('file-input').click()">📂 読込</button>
+    <input type="file" id="file-input" accept=".json" style="display:none" onchange="loadSave(event)">
+  </div>
+</header>
+<div class="main-layout">
+  <div class="left-map-pane">
+    <div class="map-header">
+      <span>🗺️ 討伐戦線（到達: 第 <span id="max-stage-display">1</span> 階層）</span>
+      <button class="mini-btn" style="background:#1b5e20; border-color:#69f0ae;" onclick="quickAutoFarm()">🔄 到達階を自動周回</button>
+    </div>
+    <div class="env-banner">
+      <span id="current-env-label"></span>
+      <span id="dex-buff-label"></span>
+    </div>
+    <div class="map-scroll-area"><div class="map-canvas" id="map-canvas"><svg class="map-svg" id="map-svg"></svg><div id="map-nodes"></div></div></div>
+  </div>
+  <div class="right-menu-pane">
+    <button class="gacha-circle-btn" onclick="openModal('modal-gacha')">ガチャ<small style="font-size:0.7rem;">英霊・武具</small></button>
+    <div class="dq-window fav-showcase" onclick="talkFavoriteChar()">
+      <img id="fav-char-img" class="pixel-art" width="60" height="60" style="margin:0;" alt="推し">
+      <div style="font-size:0.78rem; flex:1; min-width:0;">
+        <div id="fav-char-name" style="color:#ffd700; font-weight:bold;"></div>
+        <div id="fav-char-equip" style="color:#ffd54f;"></div>
+        <div id="fav-char-armor" style="color:#80d8ff;"></div>
+        <div id="fav-char-quote" style="color:#e0f7fa;">「いつでも出撃できます！」</div>
+      </div>
+      <button class="mini-btn" onclick="event.stopPropagation(); openModal('modal-oshi')">変更</button>
+    </div>
+    <div class="dq-window" style="width:100%; font-size:0.8rem;">
+      <div style="color:#ffd700; border-bottom:1px solid #555; padding-bottom:3px; margin-bottom:4px; display:flex; justify-content:space-between;">
+        <span>⚔️ 出撃部隊 (最大3名)</span>
+        <button class="mini-btn" style="padding:2px 6px; min-height:28px; background:#1b5e20;" onclick="autoOptimizeParty()">⚡ 最強編成</button>
+      </div>
+      <div id="mini-party-names"></div>
+      <div style="color:#ffd700; font-weight:bold; margin-top:3px;">総HP: <span id="mini-hp">0</span> ／ 総ATK: <span id="mini-atk">0</span></div>
+    </div>
+    <div class="bottom-menu-grid">
+      <button class="menu-rect-btn" onclick="openModal('modal-train')">育成・覚醒</button>
+      <button class="menu-rect-btn" onclick="openModal('modal-weapon')">武具</button>
+      <button class="menu-rect-btn" onclick="openModal('modal-party')">編成</button>
+      <button class="menu-rect-btn" onclick="openModal('modal-dex')">図鑑</button>
+      <button class="menu-rect-btn" onclick="openModal('modal-quest')">🏆 実績 <span class="badge-dot" id="quest-badge" style="display:none;">!</span></button>
+      <button class="menu-rect-btn" onclick="openModal('modal-event-log')">🔮 探索</button>
+      <button class="menu-rect-btn" style="grid-column: span 2;" onclick="openModal('modal-friend')">🤝 戦友ギルド・合言葉共有</button>
+    </div>
+  </div>
+</div>
+<div class="gacha-anim-overlay" id="gacha-anim-overlay" onclick="onTapGachaOverlay()">
+  <div class="gacha-counter-badge" id="gacha-counter-badge"></div>
+  <button class="gacha-skip-btn" onclick="skipAllGacha(event)">⏭ スキップ</button>
+  <div id="gacha-stage-container" style="display:flex; justify-content:center; width:100%;"></div>
+</div>
+<div class="modal-overlay" id="modal-event">
+  <div class="modal-window" style="max-width:600px;">
+    <div class="modal-header"><h3>🔮 探索イベント発生！</h3><button class="mini-btn" onclick="closeEventAndStartBattle()">戦闘へ</button></div>
+    <div class="modal-body">
+      <div class="dq-window" style="text-align:center; margin-bottom:10px;">
+        <div id="event-icon" style="font-size:2.8rem;"></div>
+        <h3 id="event-title" style="color:#ffd700; margin:6px 0;"></h3>
+        <p id="event-desc" style="font-size:0.92rem;"></p>
+      </div>
+      <div id="event-choices-area"></div>
+      <div id="event-result-area" style="display:none;">
+        <div class="dq-window" id="event-result-text" style="margin-bottom:10px;"></div>
+        <button style="width:100%; background:#1b5e20;" onclick="closeEventAndStartBattle()">⚔️ 討伐戦へ突入</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="modal-gacha">
+  <div class="modal-window">
+    <div class="modal-header">
+      <div><h3>🏛️ 聖なる召喚祭壇</h3><small>★6確率: 1.5% / 天井(100回)で確定！</small></div>
+      <div style="display:flex; gap:6px;"><button onclick="pullGacha(1)">1回(300)</button><button onclick="pullGacha(10)" style="background:#b71c1c;">10連(3000)</button><button onclick="closeModal('modal-gacha')">閉じる</button></div>
+    </div>
+    <div class="modal-body" id="gacha-result-area"><p style="text-align:center; padding:30px;">聖晶石を捧げて英霊・武具を召喚しよう！</p></div>
+  </div>
+</div>
+<div class="modal-overlay" id="modal-train">
+  <div class="modal-window">
+    <div class="modal-header"><h3>📖 英霊の育成・進化・覚醒</h3><button onclick="closeModal('modal-train')">閉じる</button></div>
+    <div class="modal-body">
+      <div class="filter-bar"><select id="train-sort" onchange="renderTrain()"><option value="power">戦力順</option><option value="rarity">レア順</option><option value="lv">Lv順</option></select><select id="train-elem" onchange="renderTrain()"><option value="ALL">全属性</option><option value="火">火</option><option value="水">水</option><option value="風">風</option><option value="光">光</option><option value="闇">闇</option></select></div>
+      <div class="card-grid" id="train-grid"></div>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="modal-weapon">
+  <div class="modal-window">
+    <div class="modal-header"><h3>⚒️ 武器・防具の装備＆強化</h3><button onclick="closeModal('modal-weapon')">閉じる</button></div>
+    <div class="modal-body">
+      <div style="margin-bottom:8px;">対象英霊: <select id="equip-target-char" onchange="renderWeapons()"></select></div>
+      <div class="card-grid" id="weapon-grid"></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-party">
+  <div class="modal-window">
+    <div class="modal-header"><h3>🛡️ 出撃部隊編成</h3><button onclick="closeModal('modal-party')">閉じる</button></div>
+    <div class="modal-body">
+      <div style="background:rgba(0,0,0,0.06); padding:8px; border-radius:8px; margin-bottom:10px;">
+        <strong>現在の編成:</strong> <span id="party-modal-summary"></span>
+        <button class="mini-btn" style="margin-left:8px; background:#1b5e20;" onclick="autoOptimizeParty(); renderParty();">⚡ 最強自動編成</button>
+      </div>
+      <div class="card-grid" id="party-grid"></div>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="modal-dex">
+  <div class="modal-window">
+    <div class="modal-header"><h3>📚 冒険の書（図鑑ボーナス発動中）</h3><button onclick="closeModal('modal-dex')">閉じる</button></div>
+    <div class="modal-body">
+      <div class="filter-bar"><button class="mini-btn" onclick="setDexTab('char')">英霊</button><button class="mini-btn" onclick="setDexTab('weapon')">武器</button><button class="mini-btn" onclick="setDexTab('armor')">防具</button><button class="mini-btn" onclick="setDexTab('monster')">魔物</button></div>
+      <div class="card-grid" id="dex-grid"></div>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="modal-oshi">
+  <div class="modal-window" style="max-width:700px;"><div class="modal-header"><h3>👑 推し英霊を選択</h3><button onclick="closeModal('modal-oshi')">閉じる</button></div><div class="modal-body"><div class="card-grid" id="oshi-grid"></div></div></div>
+</div>
+<div class="modal-overlay" id="modal-quest">
+  <div class="modal-window" style="max-width:700px;"><div class="modal-header"><h3>🏆 ギルド実績・討伐依頼</h3><button onclick="closeModal('modal-quest')">閉じる</button></div><div class="modal-body"><div class="card-grid" id="quest-grid"></div></div></div>
+</div>
+
+<div class="modal-overlay" id="modal-event-log">
+  <div class="modal-window" style="max-width:650px;"><div class="modal-header"><h3>🔮 探索イベント図鑑</h3><button onclick="closeModal('modal-event-log')">閉じる</button></div><div class="modal-body" id="event-log-body"></div></div>
+</div>
+<div class="modal-overlay" id="modal-friend">
+  <div class="modal-window" style="max-width:750px;">
+    <div class="modal-header"><h3>🤝 戦友ギルド・合言葉共有</h3><button onclick="closeModal('modal-friend')">閉じる</button></div>
+    <div class="modal-body">
+      <div style="margin-bottom:10px;">
+        <strong>自分の紹介状:</strong> <input type="text" id="my-friend-code" class="friend-input" readonly>
+        <button class="mini-btn" style="margin-top:4px;" onclick="copyFriendCode()">📋 コピー</button>
+      </div>
+      <div style="margin-bottom:12px;">
+        <strong>戦友の合言葉を登録 (最大5名):</strong> <input type="text" id="input-friend-code" class="friend-input" placeholder="ここに貼付">
+        <button class="mini-btn" style="margin-top:4px; background:#1b5e20;" onclick="registerFriend()">➕ 登録</button>
+      </div>
+      <div id="friend-list-area"></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-battle">
+  <div class="modal-window" style="background:#000; border-color:#fff; color:#fff;">
+    <div class="modal-header" style="background:#080814; border-bottom:2px solid #fff;">
+      <h3 id="battle-stage-title">第 1 階層 討伐戦</h3>
+      <div style="display:flex; gap:6px; align-items:center;">
+        <button class="mini-btn" id="btn-auto-battle" onclick="toggleAutoBattle()">🤖 オート:OFF</button>
+        <button class="mini-btn" id="btn-speed-battle" onclick="toggleBattleSpeed()">⏩ 速度:1x</button>
+        <button class="mini-btn" onclick="fleeBattle()">逃げる</button>
+      </div>
+    </div>
+    <div class="modal-body" style="background:#04040c; padding:10px;">
+      <div class="dq-battle-screen">
+        <div class="battle-hud-bar"><span id="battle-env-hud"></span><span id="battle-ally-hud"></span></div>
+        <div class="party-cards-row" id="battle-party-row"></div>
+        <div style="display:flex; flex-direction:column; align-items:center; position:relative;">
+          <div class="dmg-popup" id="dmg-popup"></div>
+          <img id="enemy-pixel-img" class="pixel-art" width="110" height="110" alt="敵">
+          <div style="width:100%; max-width:300px; text-align:center;">
+            <strong id="enemy-name"></strong> <span id="enemy-elem-badge"></span>
+            <div class="hp-bar-wrap"><div class="hp-fill-enemy" id="enemy-hp-bar"></div></div>
+            <div id="enemy-hp-text" style="font-size:0.78rem;"></div>
+          </div>
+        </div>
+      </div>
+      <div class="dq-bottom-grid">
+        <div class="dq-window dq-cmd-menu">
+          <div id="active-turn-label" style="color:#ffd700; font-size:0.84rem; font-weight:bold;">コマンド</div>
+          <button class="dq-cmd-btn" id="cmd-attack" onclick="playerAction('attack')">▶ こうげき</button>
+          <button class="dq-cmd-btn" id="cmd-skill" onclick="playerAction('skill')">▶ とくぎ (CT:<span id="skill-cd">0</span>)</button>
+          <button class="dq-cmd-btn" id="cmd-magic" onclick="playerAction('magic')">▶ じゅもん (MP:<span id="party-mp">30</span>)</button>
+          <button class="dq-cmd-btn" id="cmd-defend" onclick="playerAction('defend')">▶ ぼうぎょ</button>
+        </div>
+        <div class="dq-window dq-log-box" id="battle-log"></div>
+      </div>
+    </div>
+    <div class="modal-footer-fixed" id="battle-victory-footer" style="display:none;">
+      <button style="flex:1; background:#1b5e20;" onclick="continueNextStage()">⚔️ 次の階層へ連戦！</button>
+      <button style="background:#5d4037;" onclick="closeBattleToMap()">🗺️ 帰還</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const PIXEL_CACHE = {};
+const SPRITE_PATTERNS = {
+  knight: ["....HHHH....","...HHHHHH...","..HFFFFFFH..","..FEFFFFEF..","...FFFFFF...","..CCCCCCCC..",".SCCCCCCCCS.",".SCCCCCCCCS.","..CCCCCCCC..","...LL..LL...","...LL..LL...","..BBB..BBB.."],
+  mage:   [".....HH.....","....HHHH....","...HHHHHH...","..FFFFFFFF..","..FEFFFFEF..","...FFFFFF...","..RRRRRRRR..",".RRRRRRRRRR.","RRRRRRRRRRRR","..RRRRRRRR..","...LL..LL...","..BBB..BBB.."],
+  monk:   ["....HHHH....","...FFFFFF...","..FEFFFFEF..","...FFFFFF...","..CCCCCCCC..",".FCCCCCCCCF.",".FCCCCCCCCF.","..CCCCCCCC..","...LLLLLL...","...LL..LL...","...LL..LL...","..BBB..BBB.."],
+  dragon: ["..HH....HH..",".HSSH..HSSH.","HSSSSSSSSSSH","SSEEEESEEEES","SSSSSSSSSSSS",".SSSSSSSSSS.","..SSMMMMSS..",".WSSSSSSSSW.","W.SSSSSSSS.W","..SSSSSSSS..","...SS..SS...","..BBB..BBB.."],
+  slime:  ["............","............",".....SS.....","...SSSSSS...","..SSSSSSSS..",".SSEESSSEES.",".SSSSSSSSSS.","SSSSSSSSSSSS","SSSSSSSSSSSS",".SSSSSSSSSS.","..SSSSSSSS..","............"],
+  golem:  ["...HHHHHH...","..HHHHHHHH..",".HHEEEEEHHH.","HHHHHHHHHHHH",".HHHHHHHHHH.","HHHHHHHHHHHH","HHHHHHHHHHHH",".HHHHHHHHHH.","..HHH..HHH..","..HHH..HHH..",".BBBB..BBBB.","............"],
+  weapon: ["..........BB",".........BBB","........BBB.",".......BBB..","......BBB...",".....BBB....","....BBB.....","..GGGBB.....","...GGG......","..H.G.......",".HH.........","HH.........."],
+  armor:  ["..HH....HH..",".HHHH..HHHH.","HHHHHHHHHHHH","HHHHHHHHHHHH",".HHHHHHHHHH.",".HHHHHHHHHH.","..HHHHHHHH..","..HHHHHHHH..","...HHHHHH...","............","............","............"]
+};
+const ELEM_PALETTES = {
+  "火": { H:"#ff7043", F:"#ffccbc", E:"#b71c1c", C:"#d32f2f", S:"#ffab91", R:"#880e4f", L:"#4e342e", B:"#ffd54f", M:"#fff176", W:"#ff5722", G:"#ffd700" },
+  "水": { H:"#29b6f6", F:"#e1f5fe", E:"#01579b", C:"#0288d1", S:"#81d4fa", R:"#1a237e", L:"#263238", B:"#80deea", M:"#e0f7fa", W:"#00bcd4", G:"#b2ebf2" },
+  "風": { H:"#66bb6a", F:"#fff8e1", E:"#1b5e20", C:"#388e3c", S:"#a5d6a7", R:"#33691e", L:"#3e2723", B:"#dce775", M:"#f0f4c3", W:"#8bc34a", G:"#fff59d" },
+  "光": { H:"#ffee58", F:"#fffde7", E:"#f57f17", C:"#fbc02d", S:"#fff59d", R:"#ff6f00", L:"#5d4037", B:"#ffffff", M:"#fff9c4", W:"#ffd54f", G:"#ffffff" },
+  "闇": { H:"#ab47bc", F:"#f3e5f5", E:"#ff1744", C:"#6a1b9a", S:"#ce93d8", R:"#311b92", L:"#212121", B:"#b388ff", M:"#ea80fc", W:"#7c4dff", G:"#e040fb" }
+};
+
+function getPixelArt(type, elem, hueShift = 0, awake = 0) {
+  const key = `${type}_${elem}_${hueShift}_${awake}`;
+  if (PIXEL_CACHE[key]) return PIXEL_CACHE[key];
+  const c = document.createElement('canvas'); c.width = 48; c.height = 48;
+  const ctx = c.getContext('2d');
+  const pat = SPRITE_PATTERNS[type] || SPRITE_PATTERNS.knight;
+  const pal = ELEM_PALETTES[elem] || ELEM_PALETTES["火"];
+  if (awake > 0) { ctx.fillStyle = "rgba(255,215,0,0.22)"; ctx.beginPath(); ctx.arc(24, 24, 22, 0, Math.PI * 2); ctx.fill(); }
+  ctx.filter = `hue-rotate(${hueShift}deg)`;
+  for (let y = 0; y < 12; y++) {
+    for (let x = 0; x < 12; x++) {
+      const ch = pat[y][x];
+      if (ch !== '.' && pal[ch]) { ctx.fillStyle = pal[ch]; ctx.fillRect(x * 4, y * 4, 4, 4); }
+    }
+  }
+  PIXEL_CACHE[key] = c.toDataURL();
+  return PIXEL_CACHE[key];
+}
+
+let audioCtx = null;
+function playSfx(type) {
+  if (!gameData.soundOn) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    const now = audioCtx.currentTime;
+    const freq = type === 'attack' ? 180 : type === 'skill' ? 520 : type === 'victory' ? 660 : 320;
+    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.exponentialRampToValueAtTime(freq * 1.4, now + 0.14);
+    gain.gain.setValueAtTime(0.08, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    osc.start(now); osc.stop(now + 0.15);
+  } catch (e) {}
+}
+function toggleSound() {
+  gameData.soundOn = !gameData.soundOn;
+  document.getElementById('btn-sound-toggle').textContent = gameData.soundOn ? '🔊 音:ON' : '🔇 音:OFF';
+  saveLocal();
+}
+
+const ELEMS = ["火", "水", "風", "光", "闇"];
+const ELEM_ADV = { "火": "風", "風": "水", "水": "火", "光": "闇", "闇": "光" };
+const JOBS = ["聖騎士", "大魔導", "武闘家", "竜騎士", "神官"];
+const SPRITES = ["knight", "mage", "monk", "dragon"];
+const CHAR_NAMES = [
+  "見習い剣士アレン","赤熱の魔導師イグニス","蒼海の槍使いルカ","翠風の弓手シルフィ","聖光の修道女クレア","紫闇の暗殺者ノワール",
+  "炎帝の重騎士バルド","氷結の魔女セレス","疾風の剣豪ハヤテ","太陽の聖騎士レオン","月影の妖術師ルナ","紅蓮の竜騎士ドラグ",
+  "深淵の賢者ゼノン","天界の天使長ミカエル","魔王の血脈ルシファー","創世の女神アルテミス","終焉の破壊神ラグナ","星屑の歌姫ステラ",
+  "暁の勇者アーサー","黄昏の Valkyrie フレイヤ","鋼鉄の守護者タイタン","雷鳴の戦乙女トール","幻惑の吟遊詩人オルフェ","無双の剣聖ムサシ"
+];
+const CHAR_DB = CHAR_NAMES.map((name, i) => {
+  const rarity = i < 6 ? "R" : i < 12 ? "SR" : i < 17 ? "SSR" : i < 21 ? "UR" : "LR";
+  const mult = { R: 1, SR: 1.45, SSR: 2.1, UR: 2.9, LR: 4.0 }[rarity];
+  return {
+    id: `c${i + 1}`, name, rarity, elem: ELEMS[i % 5], job: JOBS[i % 5],
+    sprite: SPRITES[i % 4], hue: (i * 37) % 360,
+    baseHp: Math.floor((110 + i * 16) * mult), baseAtk: Math.floor((24 + i * 5) * mult),
+    skill: `${ELEMS[i % 5]}の奥義・第${(i % 5) + 1}式`,
+    quote: `「${name.slice(-3)}が道を開く！共に勝利を掴もう！」`
+  };
+});
+
+const WEAPON_DB = [
+  "鉄の剣","炎の杖","水霊の槍","風切りの弓","聖なるメイス","闇の短剣","竜殺しの大剣","賢者の魔導書",
+  "エクスカリバー","グングニル","レーヴァテイン","天叢雲剣","神槍ロンギヌス","終焉の魔剣ラグナロク"
+].map((name, i) => {
+  const rarity = i < 4 ? "R" : i < 8 ? "SR" : i < 11 ? "SSR" : i < 13 ? "UR" : "LR";
+  return { id: `w${i + 1}`, name, rarity, elem: ELEMS[i % 5], hue: (i * 45) % 360, atk: 15 + i * 18 };
+});
+
+const ARMOR_DB = [
+  "革の胸当て","紅蓮のマント","蒼海のローブ","翠風の軽鎧","白銀の聖鎧","漆黒の闇衣","竜鱗の重鎧",
+  "神盾イージス","天帝の法衣","覇王の黄金鎧"
+].map((name, i) => {
+  const rarity = i < 3 ? "R" : i < 6 ? "SR" : i < 8 ? "SSR" : i < 9 ? "UR" : "LR";
+  return { id: `a${i + 1}`, name, rarity, elem: ELEMS[i % 5], hue: (i * 55) % 360, hp: 50 + i * 65 };
+});
+
+const MONSTER_DB = [
+  { name: "スライム", sprite: "slime" }, { name: "ゴブリン騎士", sprite: "knight" },
+  { name: "ストーンゴーレム", sprite: "golem" }, { name: "ダークメイジ", sprite: "mage" },
+  { name: "古竜バハムート", sprite: "dragon" }, { name: "魔神王アザトース", sprite: "dragon" }
+];
+
+const EXPLORE_EVENTS = [
+  { id: "ev1", icon: "⛲", title: "女神の秘泉", desc: "森の奥で黄金に輝く泉を見つけた。", choices: [
+    { text: "泉の水を飲む（全体HP回復＆攻撃UP）", effect: () => { battleBuff.atk = 1.25; return "英霊たちの力がみなぎった！戦闘中ATK+25%！"; } },
+    { text: "聖晶石を拾い集める（聖晶石+150）", effect: () => { gameData.stone += 150; return "聖晶石を150個手に入れた！"; } }
+  ]},
+  { id: "ev2", icon: "🧳", title: "行商人の露店", desc: "怪しげな旅商人が魔導書を安く売っている。", choices: [
+    { text: "黄金貨200で魔導書10冊を購入", effect: () => { if (gameData.gold >= 200) { gameData.gold -= 200; gameData.book += 10; return "魔導書を10冊購入した！"; } return "黄金貨が足りなかった…！"; } },
+    { text: "立ち去る（黄金貨+100拾う）", effect: () => { gameData.gold += 100; return "道端で黄金貨100枚を拾った！"; } }
+  ]},
+  { id: "ev3", icon: "🗿", title: "古代の石碑", desc: "古代文字が刻まれた石碑が光を放っている。", choices: [
+    { text: "祈りを捧げる（魔導書+8）", effect: () => { gameData.book += 8; return "知識が流れ込み、魔導書を8冊得た！"; } },
+    { text: "石碑を砕く（黄金貨+400）", effect: () => { gameData.gold += 400; return "中から黄金貨400枚が現れた！"; } }
+  ]}
+];
+
+const QUEST_DB = [
+  { id: "q1", title: "初陣の勝利", desc: "第2階層に到達する", check: d => d.maxStage >= 2, reward: { stone: 600, gold: 500 } },
+  { id: "q2", title: "中堅の冒険者", desc: "第5階層に到達する", check: d => d.maxStage >= 5, reward: { stone: 1500, book: 20 } },
+  { id: "q3", title: "深淵の征服者", desc: "第10階層に到達する", check: d => d.maxStage >= 10, reward: { stone: 3000, book: 50 } },
+  { id: "q4", title: "英霊コレクター", desc: "英霊を8体以上仲間にする", check: d => Object.keys(d.ownedChars).length >= 8, reward: { stone: 1200, gold: 1000 } },
+  { id: "q5", title: "覚醒への一歩", desc: "いずれかの英霊を覚醒1以上にする", check: d => Object.values(d.ownedChars).some(c => c.awake >= 1), reward: { stone: 1500, book: 30 } }
+];
+
+let gameData = {
+  stone: 3000, book: 30, gold: 1000, pity: 0, maxStage: 1, soundOn: true,
+  favCharId: "c1", squadIds: ["c1"],
+  ownedChars: { c1: { lv: 1, limitBreak: 0, awake: 0, weaponId: "w1", armorId: "a1" } },
+  ownedWeapons: { w1: { lv: 1, count: 1 } },
+  ownedArmors: { a1: { lv: 1, count: 1 } },
+  seenMonsters: [], seenEvents: [], claimedQuests: [], friends: [], lastDaily: ""
+};
+
+let battleState = null, battleBuff = { atk: 1.0 }, autoBattle = false, battleSpeed = 1;
+let gachaQueue = [], gachaIdx = 0, currentDexTab = 'char', pendingStage = 1;
+
+function showToast(msg) {
+  const el = document.getElementById('toast-banner');
+  el.textContent = msg; el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2400);
+}
+function saveLocal() { try { localStorage.setItem('fantasy_dq_rpg_v1', JSON.stringify(gameData)); } catch (e) {} }
+function loadLocal() {
+  try {
+    const raw = localStorage.getItem('fantasy_dq_rpg_v1');
+    if (raw) gameData = { ...gameData, ...JSON.parse(raw) };
+  } catch (e) {}
+}
+
+function getDexBonus() {
+  const rate = (Object.keys(gameData.ownedChars).length + Object.keys(gameData.ownedWeapons).length + Object.keys(gameData.ownedArmors).length) / (CHAR_DB.length + WEAPON_DB.length + ARMOR_DB.length);
+  return 1 + Math.floor(rate * 50) / 100;
+}
+function getStageEnv(stage) {
+  const envs = [
+    { name: "☀️ 晴天の草原", boostElem: "風", mult: 1.2 },
+    { name: "🌋 灼熱の火山地帯", boostElem: "火", mult: 1.25 },
+    { name: "🌊 霧深き水没遺跡", boostElem: "水", mult: 1.25 },
+    { name: "✨ 聖光の大聖堂", boostElem: "光", mult: 1.25 },
+    { name: "🌑 混沌の闇竜巣", boostElem: "闇", mult: 1.3 }
+  ];
+  return envs[(stage - 1) % envs.length];
+}
+function getCharStats(cid) {
+  const base = CHAR_DB.find(c => c.id === cid), own = gameData.ownedChars[cid];
+  if (!base || !own) return { hp: 0, atk: 0 };
+  const mult = 1 + (own.lv - 1) * 0.14 + own.limitBreak * 0.25 + own.awake * 0.5;
+  const dex = getDexBonus();
+  let hp = Math.floor(base.baseHp * mult * dex);
+  let atk = Math.floor(base.baseAtk * mult * dex);
+  if (own.weaponId && gameData.ownedWeapons[own.weaponId]) {
+    const w = WEAPON_DB.find(x => x.id === own.weaponId), wo = gameData.ownedWeapons[own.weaponId];
+    if (w) atk += Math.floor(w.atk * (1 + (wo.lv - 1) * 0.2) * (w.elem === base.elem ? 1.2 : 1));
+  }
+  if (own.armorId && gameData.ownedArmors[own.armorId]) {
+    const a = ARMOR_DB.find(x => x.id === own.armorId), ao = gameData.ownedArmors[own.armorId];
+    if (a) hp += Math.floor(a.hp * (1 + (ao.lv - 1) * 0.2) * (a.elem === base.elem ? 1.2 : 1));
+  }
+  return { hp, atk };
+}
+
+function updateUI() {
+  document.getElementById('stone-count').textContent = gameData.stone;
+  document.getElementById('book-count').textContent = gameData.book;
+  document.getElementById('gold-count').textContent = gameData.gold;
+  document.getElementById('pity-count').textContent = gameData.pity;
+  document.getElementById('max-stage-display').textContent = gameData.maxStage;
+  const env = getStageEnv(gameData.maxStage);
+  document.getElementById('current-env-label').textContent = `現在環境: ${env.name} (${env.boostElem}属性強化)`;
+  document.getElementById('dex-buff-label').textContent = `📚 図鑑補正: 全能力+${Math.round((getDexBonus() - 1) * 100)}%`;
+
+  const fav = CHAR_DB.find(c => c.id === gameData.favCharId) || CHAR_DB[0];
+  const favOwn = gameData.ownedChars[fav.id] || { lv: 1, awake: 0 };
+  document.getElementById('fav-char-img').src = getPixelArt(fav.sprite, fav.elem, fav.hue, favOwn.awake);
+  document.getElementById('fav-char-name').textContent = `[${fav.rarity}] ${fav.name} Lv.${favOwn.lv}`;
+  const wName = favOwn.weaponId ? WEAPON_DB.find(w => w.id === favOwn.weaponId)?.name : "なし";
+  const aName = favOwn.armorId ? ARMOR_DB.find(a => a.id === favOwn.armorId)?.name : "なし";
+  document.getElementById('fav-char-equip').textContent = `⚔️ 武器: ${wName}`;
+  document.getElementById('fav-char-armor').textContent = `🛡️ 防具: ${aName}`;
+
+  let totalHp = 0, totalAtk = 0;
+  const names = gameData.squadIds.map(cid => {
+    const c = CHAR_DB.find(x => x.id === cid), st = getCharStats(cid);
+    totalHp += st.hp; totalAtk += st.atk;
+    return `${c.name}(${c.elem})`;
+  });
+  document.getElementById('mini-party-names').textContent = names.join(" / ");
+  document.getElementById('mini-hp').textContent = totalHp;
+  document.getElementById('mini-atk').textContent = totalAtk;
+
+  const hasClaimable = QUEST_DB.some(q => q.check(gameData) && !gameData.claimedQuests.includes(q.id));
+  document.getElementById('quest-badge').style.display = hasClaimable ? 'inline-block' : 'none';
+  renderMap();
+  saveLocal();
+}
+
+function renderMap() {
+  const total = Math.max(8, gameData.maxStage + 3);
+  const canvas = document.getElementById('map-canvas'), nodesEl = document.getElementById('map-nodes'), svgEl = document.getElementById('map-svg');
+  const h = total * 105 + 80;
+  canvas.style.height = h + 'px';
+  nodesEl.innerHTML = ''; svgEl.innerHTML = '';
+  let prevX = null, prevY = null;
+  for (let s = 1; s <= total; s++) {
+    const xPct = 50 + Math.sin(s * 1.1) * 26;
+    const yPx = h - (s * 100);
+    if (prevX !== null) {
+      const line = document.createElementNS("http://w3.org", "line");
+      line.setAttribute("x1", prevX + "%"); line.setAttribute("y1", prevY);
+      line.setAttribute("x2", xPct + "%"); line.setAttribute("y2", yPx);
+      line.setAttribute("stroke", s <= gameData.maxStage ? "#8c6d3f" : "#b8a88a");
+      line.setAttribute("stroke-width", "4"); line.setAttribute("stroke-dasharray", s <= gameData.maxStage ? "0" : "6,6");
+      svgEl.appendChild(line);
+    }
+    prevX = xPct; prevY = yPx;
+    const isBoss = s % 5 === 0, isCleared = s < gameData.maxStage, isCurrent = s === gameData.maxStage, isLocked = s > gameData.maxStage;
+    const div = document.createElement('div');
+    div.className = `stage-node ${isBoss ? 'boss' : ''} ${isCleared ? 'cleared' : ''} ${isCurrent ? 'current' : ''} ${isLocked ? 'locked' : ''}`;
+    div.style.left = xPct + '%'; div.style.top = yPx + 'px';
+    div.innerHTML = `<div class="node-circle">${isBoss ? '魔神' : '第' + s + '層'}</div><div class="node-label">${isBoss ? '★BOSS 第' + s + '階層' : '第' + s + '階層'}</div>`;
+    if (!isLocked) div.onclick = () => prepareStage(s);
+    nodesEl.appendChild(div);
+  }
+}
+
+function talkFavoriteChar() {
+  const fav = CHAR_DB.find(c => c.id === gameData.favCharId) || CHAR_DB[0];
+  const lines = [fav.quote, "「装備や覚醒を整えれば、どんな強敵にも負けません！」", "「図鑑を埋めるほど部隊全体が強くなりますよ！」"];
+  document.getElementById('fav-char-quote').textContent = lines[Math.floor(Math.random() * lines.length)];
+  playSfx('click');
+}
+function claimDailyBonus() {
+  const today = new Date().toDateString();
+  if (gameData.lastDaily === today) return showToast("本日の日替報酬は受取済みです！");
+  gameData.lastDaily = today; gameData.stone += 1500; gameData.book += 15; gameData.gold += 1000;
+  playSfx('victory'); showToast("🎁 日替報酬：聖晶石1500・魔導書15・黄金貨1000を獲得！");
+  updateUI();
+}
+function quickAutoFarm() {
+  const target = Math.max(1, gameData.maxStage - 1);
+  const gainGold = target * 180, gainBook = 2 + Math.floor(target / 2);
+  gameData.gold += gainGold; gameData.book += gainBook;
+  playSfx('victory'); showToast(`🔄 第${target}階層を自動周回！黄金貨+${gainGold}・魔導書+${gainBook}`);
+  updateUI();
+}
+function autoOptimizeParty() {
+  const sorted = Object.keys(gameData.ownedChars).sort((a, b) => {
+    const sa = getCharStats(a), sb = getCharStats(b);
+    return (sb.hp + sb.atk * 3) - (sa.hp + sa.atk * 3);
+  });
+  gameData.squadIds = sorted.slice(0, 3);
+  showToast("⚡ 最強の3名で部隊を自動編成しました！");
+  updateUI();
+}
+
+function pullGacha(times) {
+  const cost = times * 300;
+  if (gameData.stone < cost) return showToast("💎 聖晶石が足りません！");
+  gameData.stone -= cost; gachaQueue = []; gachaIdx = 0;
+  for (let i = 0; i < times; i++) {
+    gameData.pity++;
+    const isChar = Math.random() < 0.6;
+    let roll = Math.random() * 100;
+    let rarity = gameData.pity >= 100 ? "LR" : roll < 1.5 ? "LR" : roll < 6 ? "UR" : roll < 18 ? "SSR" : roll < 45 ? "SR" : "R";
+    if (rarity === "LR") gameData.pity = 0;
+    if (isChar) {
+      const pool = CHAR_DB.filter(c => c.rarity === rarity);
+      const item = pool[Math.floor(Math.random() * pool.length)] || CHAR_DB[0];
+      const isNew = !gameData.ownedChars[item.id];
+      if (isNew) gameData.ownedChars[item.id] = { lv: 1, limitBreak: 0, awake: 0, weaponId: null, armorId: null };
+      else gameData.ownedChars[item.id].limitBreak++;
+      gachaQueue.push({ kind: "英霊", item, isNew });
+    } else if (Math.random() < 0.5) {
+      const pool = WEAPON_DB.filter(w => w.rarity === rarity);
+      const item = pool[Math.floor(Math.random() * pool.length)] || WEAPON_DB[0];
+      const isNew = !gameData.ownedWeapons[item.id];
+      if (isNew) gameData.ownedWeapons[item.id] = { lv: 1, count: 1 }; else gameData.ownedWeapons[item.id].count++;
+      gachaQueue.push({ kind: "武器", item, isNew });
+    } else {
+      const pool = ARMOR_DB.filter(a => a.rarity === rarity);
+      const item = pool[Math.floor(Math.random() * pool.length)] || ARMOR_DB[0];
+      const isNew = !gameData.ownedArmors[item.id];
+      if (isNew) gameData.ownedArmors[item.id] = { lv: 1, count: 1 }; else gameData.ownedArmors[item.id].count++;
+      gachaQueue.push({ kind: "防具", item, isNew });
+    }
+  }
+  updateUI();
+  document.getElementById('gacha-anim-overlay').classList.add('active');
+  showNextGachaCard();
+}
+
+function showNextGachaCard() {
+  if (gachaIdx >= gachaQueue.length) return finishGacha();
+  const g = gachaQueue[gachaIdx];
+  document.getElementById('gacha-counter-badge').textContent = `${gachaIdx + 1} / ${gachaQueue.length} (タップで次へ)`;
+  const img = getPixelArt(g.kind === "英霊" ? g.item.sprite : g.kind === "武器" ? "weapon" : "armor", g.item.elem, g.item.hue);
+  document.getElementById('gacha-stage-container').innerHTML = `
+    <div class="gacha-single-reveal">
+      <div class="rarity-${g.item.rarity}" style="font-size:1.3rem;">[${g.item.rarity}] ${g.kind} ${g.isNew ? '🆕NEW!' : '✨限界突破!'}</div>
+      <img src="${img}" class="pixel-art" width="96" height="96" style="margin:12px auto;">
+      <h2 style="color:#ffd700;">${g.item.name}</h2>
+      <p style="margin-top:6px;"><span class="elem-tag elem-${g.item.elem}">${g.item.elem}</span></p>
+    </div>`;
+  playSfx('skill');
+}
+function onTapGachaOverlay() { gachaIdx++; showNextGachaCard(); }
+function skipAllGacha(e) { e.stopPropagation(); finishGacha(); }
+function finishGacha() {
+  document.getElementById('gacha-anim-overlay').classList.remove('active');
+  document.getElementById('gacha-result-area').innerHTML = `<div class="card-grid">${gachaQueue.map(g => `
+    <div class="parchment-card ${g.item.rarity.toLowerCase()}-card">
+      <div class="rarity-${g.item.rarity}">[${g.item.rarity}] ${g.kind}</div>
+      <strong>${g.item.name}</strong><small>${g.isNew ? '新規獲得！' : '重複強化！'}</small>
+    </div>`).join('')}</div>`;
+}
+
+function openModal(id) {
+  document.getElementById(id).classList.add('active');
+  if (id === 'modal-train') renderTrain();
+  if (id === 'modal-weapon') {
+    document.getElementById('equip-target-char').innerHTML = Object.keys(gameData.ownedChars).map(cid => `<option value="${cid}">${CHAR_DB.find(c => c.id === cid).name}</option>`).join('');
+    renderWeapons();
+  }
+  if (id === 'modal-party') renderParty();
+  if (id === 'modal-dex') renderDex();
+  if (id === 'modal-oshi') renderOshi();
+  if (id === 'modal-quest') renderQuests();
+  if (id === 'modal-event-log') renderEventLog();
+  if (id === 'modal-friend') renderFriends();
+}
+function closeModal(id) { document.getElementById(id).classList.remove('active'); updateUI(); }
+
+function renderTrain() {
+  const sort = document.getElementById('train-sort').value, elem = document.getElementById('train-elem').value;
+  let list = Object.keys(gameData.ownedChars).map(cid => ({ base: CHAR_DB.find(c => c.id === cid), own: gameData.ownedChars[cid], st: getCharStats(cid) }));
+  if (elem !== 'ALL') list = list.filter(x => x.base.elem === elem);
+  list.sort((a, b) => sort === 'lv' ? b.own.lv - a.own.lv : (b.st.hp + b.st.atk) - (a.st.hp + a.st.atk));
+  document.getElementById('train-grid').innerHTML = list.map(({ base, own, st }) => `
+    <div class="parchment-card ${base.rarity.toLowerCase()}-card">
+      <div><span class="rarity-${base.rarity}">[${base.rarity}]</span> <strong>${base.name}</strong></div>
+      <div><span class="elem-tag elem-${base.elem}">${base.elem}</span> <span class="job-tag">${base.job}</span> ${own.awake > 0 ? `<span class="awake-tag">覚醒+${own.awake}</span>` : ''}</div>
+      <img src="${getPixelArt(base.sprite, base.elem, base.hue, own.awake)}" class="pixel-art" width="60" height="60">
+      <div style="font-size:0.82rem;">Lv.${own.lv} (凸+${own.limitBreak})<br>HP:${st.hp} / ATK:${st.atk}</div>
+      <div style="display:flex; gap:4px; margin-top:6px;">
+        <button class="mini-btn" style="flex:1;" onclick="levelUpChar('${base.id}',1)">LvUP(書2)</button>
+        <button class="mini-btn" style="flex:1; background:#e65100;" onclick="awakeChar('${base.id}')">覚醒(金500)</button>
+      </div>
+    </div>`).join('');
+}
+function levelUpChar(cid, n) {
+  if (gameData.book < 2) return showToast("📕 魔導書が足りません！");
+  gameData.book -= 2; gameData.ownedChars[cid].lv += n;
+  playSfx('skill'); renderTrain(); updateUI();
+}
+function awakeChar(cid) {
+  if (gameData.gold < 500 || gameData.book < 10) return showToast("黄金貨500と魔導書10が必要です！");
+  gameData.gold -= 500; gameData.book -= 10; gameData.ownedChars[cid].awake++;
+  playSfx('victory'); showToast("🔥 英霊が覚醒し、オーラを纏った！"); renderTrain(); updateUI();
+}
+
+function renderWeapons() {
+  const cid = document.getElementById('equip-target-char').value, ownChar = gameData.ownedChars[cid];
+  let html = Object.keys(gameData.ownedWeapons).map(wid => {
+    const w = WEAPON_DB.find(x => x.id === wid), wo = gameData.ownedWeapons[wid], eq = ownChar.weaponId === wid;
+    return `<div class="parchment-card ${w.rarity.toLowerCase()}-card">
+      <div><span class="rarity-${w.rarity}">[${w.rarity}]</span> <strong>${w.name}</strong></div>
+      <img src="${getPixelArt('weapon', w.elem, w.hue)}" class="pixel-art" width="48" height="48">
+      <div style="font-size:0.8rem;">Lv.${wo.lv} / ATK+${w.atk} (${w.elem})</div>
+      <div style="display:flex; gap:4px; margin-top:5px;">
+        <button class="mini-btn" style="flex:1; background:${eq ? '#2e7d32' : ''};" onclick="equipItem('${cid}','weapon','${wid}')">${eq ? '装備中' : '装備'}</button>
+        <button class="mini-btn" onclick="upgradeGear('weapon','${wid}')">強化(金150)</button>
+      </div></div>`;
+  }).join('');
+  html += Object.keys(gameData.ownedArmors).map(aid => {
+    const a = ARMOR_DB.find(x => x.id === aid), ao = gameData.ownedArmors[aid], eq = ownChar.armorId === aid;
+    return `<div class="parchment-card ${a.rarity.toLowerCase()}-card">
+      <div><span class="rarity-${a.rarity}">[${a.rarity}]</span> <strong>${a.name}</strong></div>
+      <img src="${getPixelArt('armor', a.elem, a.hue)}" class="pixel-art" width="48" height="48">
+      <div style="font-size:0.8rem;">Lv.${ao.lv} / HP+${a.hp} (${a.elem})</div>
+      <div style="display:flex; gap:4px; margin-top:5px;">
+        <button class="mini-btn" style="flex:1; background:${eq ? '#2e7d32' : ''};" onclick="equipItem('${cid}','armor','${aid}')">${eq ? '装備中' : '装備'}</button>
+        <button class="mini-btn" onclick="upgradeGear('armor','${aid}')">強化(金150)</button>
+      </div></div>`;
+  }).join('');
+  document.getElementById('weapon-grid').innerHTML = html;
+}
+function equipItem(cid, type, id) {
+  if (type === 'weapon') gameData.ownedChars[cid].weaponId = id; else gameData.ownedChars[cid].armorId = id;
+  playSfx('click'); renderWeapons(); updateUI();
+}
+function upgradeGear(type, id) {
+  if (gameData.gold < 150) return showToast("🪙 黄金貨が足りません！");
+  gameData.gold -= 150;
+  if (type === 'weapon') gameData.ownedWeapons[id].lv++; else gameData.ownedArmors[id].lv++;
+  playSfx('skill'); renderWeapons(); updateUI();
+}
+
+function renderParty() {
+  document.getElementById('party-modal-summary').textContent = gameData.squadIds.map(id => CHAR_DB.find(c => c.id === id).name).join(" ・ ");
+  document.getElementById('party-grid').innerHTML = Object.keys(gameData.ownedChars).map(cid => {
+    const c = CHAR_DB.find(x => x.id === cid), inSq = gameData.squadIds.includes(cid), st = getCharStats(cid);
+    return `<div class="parchment-card">
+      <strong>${c.name}</strong><div style="font-size:0.8rem;">${c.elem} / HP:${st.hp} ATK:${st.atk}</div>
+      <button class="mini-btn" style="margin-top:6px; background:${inSq ? '#c62828' : '#1b5e20'};" onclick="toggleSquad('${cid}')">${inSq ? '部隊から外す' : '部隊に加える'}</button>
+    </div>`;
+  }).join('');
+}
+function toggleSquad(cid) {
+  if (gameData.squadIds.includes(cid)) {
+    if (gameData.squadIds.length <= 1) return showToast("最低1名は出撃が必要です！");
+    gameData.squadIds = gameData.squadIds.filter(x => x !== cid);
+  } else {
+    if (gameData.squadIds.length >= 3) return showToast("出撃部隊は最大3名までです！");
+    gameData.squadIds.push(cid);
+  }
+  renderParty(); updateUI();
+}
+
+function setDexTab(tab) { currentDexTab = tab; renderDex(); }
+function renderDex() {
+  const grid = document.getElementById('dex-grid');
+  if (currentDexTab === 'char') {
+    grid.innerHTML = CHAR_DB.map(c => {
+      const own = !!gameData.ownedChars[c.id];
+      return `<div class="parchment-card ${own ? '' : 'unowned'}"><div>[${c.rarity}] ${c.name}</div><img src="${getPixelArt(c.sprite, c.elem, c.hue)}" class="pixel-art" width="48" height="48"><small>${own ? c.skill : '未発見'}</small></div>`;
+    }).join('');
+  } else if (currentDexTab === 'weapon') {
+    grid.innerHTML = WEAPON_DB.map(w => `<div class="parchment-card ${gameData.ownedWeapons[w.id] ? '' : 'unowned'}"><div>[${w.rarity}] ${w.name}</div><small>ATK+${w.atk}</small></div>`).join('');
+  } else if (currentDexTab === 'armor') {
+    grid.innerHTML = ARMOR_DB.map(a => `<div class="parchment-card ${gameData.ownedArmors[a.id] ? '' : 'unowned'}"><div>[${a.rarity}] ${a.name}</div><small>HP+${a.hp}</small></div>`).join('');
+  } else {
+    grid.innerHTML = MONSTER_DB.map(m => `<div class="parchment-card ${gameData.seenMonsters.includes(m.name) ? '' : 'unowned'}"><div>${m.name}</div><img src="${getPixelArt(m.sprite, '闇', 0)}" class="pixel-art" width="48" height="48"></div>`).join('');
+  }
+}
+function renderOshi() {
+  document.getElementById('oshi-grid').innerHTML = Object.keys(gameData.ownedChars).map(cid => {
+    const c = CHAR_DB.find(x => x.id === cid);
+    return `<div class="parchment-card"><strong>${c.name}</strong><button class="mini-btn" style="margin-top:6px;" onclick="gameData.favCharId='${cid}';closeModal('modal-oshi');">推しに設定</button></div>`;
+  }).join('');
+}
+function renderQuests() {
+  document.getElementById('quest-grid').innerHTML = QUEST_DB.map(q => {
+    const ok = q.check(gameData), claimed = gameData.claimedQuests.includes(q.id);
+    return `<div class="parchment-card"><strong>${q.title}</strong><small>${q.desc}</small>
+      <button class="mini-btn" style="margin-top:6px;" ${!ok || claimed ? 'disabled' : ''} onclick="claimQuest('${q.id}')">${claimed ? '受取済' : ok ? '報酬受取！' : '未達成'}</button></div>`;
+  }).join('');
+}
+function claimQuest(qid) {
+  const q = QUEST_DB.find(x => x.id === qid);
+  gameData.claimedQuests.push(qid);
+  if (q.reward.stone) gameData.stone += q.reward.stone;
+  if (q.reward.book) gameData.book += q.reward.book;
+  if (q.reward.gold) gameData.gold += q.reward.gold;
+  playSfx('victory'); showToast(`🏆 実績「${q.title}」の報酬を獲得！`);
+  renderQuests(); updateUI();
+}
+function renderEventLog() {
+  document.getElementById('event-log-body').innerHTML = EXPLORE_EVENTS.map(ev => `
+    <div class="parchment-card" style="margin-bottom:8px; text-align:left;">
+      <strong>${ev.icon} ${ev.title}</strong> (${gameData.seenEvents.includes(ev.id) ? '遭遇済' : '未遭遇'})<p style="font-size:0.84rem;">${ev.desc}</p>
+    </div>`).join('');
+}
+
+function renderFriends() {
+  const myStats = gameData.squadIds.reduce((acc, id) => { const s = getCharStats(id); return acc + s.atk; }, 0);
+  const codeObj = { name: CHAR_DB.find(c => c.id === gameData.favCharId).name, stage: gameData.maxStage, atk: myStats };
+  document.getElementById('my-friend-code').value = btoa(unescape(encodeURIComponent(JSON.stringify(codeObj))));
+  document.getElementById('friend-list-area').innerHTML = gameData.friends.length === 0 ? '登録された戦友はいません。' :
+    gameData.friends.map((f, idx) => `<div class="parchment-card" style="margin-bottom:6px; flex-direction:row; align-items:center;">
+      <span>🤝 戦友代表: <strong>${f.name}</strong> (到達第${f.stage}層 / 援護ATK+${Math.floor(f.atk * 0.15)})</span>
+      <button class="mini-btn" onclick="gameData.friends.splice(${idx},1);renderFriends();updateUI();">解除</button>
+    </div>`).join('');
+}
+function copyFriendCode() { navigator.clipboard?.writeText(document.getElementById('my-friend-code').value); showToast("📋 合言葉をコピーしました！"); }
+function registerFriend() {
+  try {
+    if (gameData.friends.length >= 5) return showToast("戦友は最大5名までです！");
+    const raw = document.getElementById('input-friend-code').value.trim();
+    const obj = JSON.parse(decodeURIComponent(escape(atob(raw))));
+    if (!obj.name || !obj.atk) throw new Error();
+    gameData.friends.push(obj); document.getElementById('input-friend-code').value = '';
+    showToast(`🤝 ${obj.name} と戦友になりました！`); renderFriends(); updateUI();
+  } catch (e) { showToast("❌ 無効な合言葉です"); }
+}
+
+function prepareStage(stage) {
+  pendingStage = stage; battleBuff = { atk: 1.0 };
+  if (stage > 1 && Math.random() < 0.45) {
+    const ev = EXPLORE_EVENTS[Math.floor(Math.random() * EXPLORE_EVENTS.length)];
+    if (!gameData.seenEvents.includes(ev.id)) gameData.seenEvents.push(ev.id);
+    document.getElementById('event-icon').textContent = ev.icon;
+    document.getElementById('event-title').textContent = ev.title;
+    document.getElementById('event-desc').textContent = ev.desc;
+    document.getElementById('event-result-area').style.display = 'none';
+    document.getElementById('event-choices-area').style.display = 'block';
+    document.getElementById('event-choices-area').innerHTML = ev.choices.map((ch, idx) => `
+      <button class="event-choice-btn" onclick="resolveExploreEvent('${ev.id}',${idx})">▶ ${ch.text}</button>`).join('');
+    document.getElementById('modal-event').classList.add('active');
+  } else {
+    startBattle(stage);
+  }
+}
+function resolveExploreEvent(evId, idx) {
+  const ev = EXPLORE_EVENTS.find(e => e.id === evId);
+  const resText = ev.choices[idx].effect();
+  document.getElementById('event-choices-area').style.display = 'none';
+  document.getElementById('event-result-text').textContent = resText;
+  document.getElementById('event-result-area').style.display = 'block';
+  playSfx('skill'); updateUI();
+}
+function closeEventAndStartBattle() { document.getElementById('modal-event').classList.remove('active'); startBattle(pendingStage); }
+function startBattle(stage) {
+  const isBoss = stage % 5 === 0;
+  const monBase = MONSTER_DB[Math.min(MONSTER_DB.length - 1, Math.floor((stage - 1) / 2))];
+  if (!gameData.seenMonsters.includes(monBase.name)) gameData.seenMonsters.push(monBase.name);
+  const elem = ELEMS[(stage + 2) % 5];
+  const scale = Math.pow(1.24, stage - 1) * (isBoss ? 1.8 : 1);
+  const friendBonus = gameData.friends.reduce((s, f) => s + Math.floor(f.atk * 0.15), 0);
+
+  battleState = {
+    stage, isBoss, turnIdx: 0, mp: 30, cd: 0, defending: false, over: false,
+    env: getStageEnv(stage),
+    party: gameData.squadIds.map(cid => {
+      const c = CHAR_DB.find(x => x.id === cid), st = getCharStats(cid), own = gameData.ownedChars[cid];
+      return { id: cid, name: c.name, elem: c.elem, sprite: c.sprite, hue: c.hue, awake: own.awake, skill: c.skill, hp: st.hp, maxHp: st.hp, atk: st.atk + Math.floor(friendBonus / gameData.squadIds.length) };
+    }),
+    enemy: { name: `${isBoss ? '【魔神】' : ''}${monBase.name} Lv.${stage}`, sprite: monBase.sprite, elem, hp: Math.floor(220 * scale), maxHp: Math.floor(220 * scale), atk: Math.floor(28 * scale) }
+  };
+  document.getElementById('battle-victory-footer').style.display = 'none';
+  document.getElementById('modal-battle').classList.add('active');
+  document.getElementById('battle-log').innerHTML = `<div>⚔️ 第${stage}階層「${battleState.enemy.name}」が現れた！</div>`;
+  renderBattleUI();
+  if (autoBattle) setTimeout(runAutoStep, 600 / battleSpeed);
+}
+
+function renderBattleUI() {
+  if (!battleState) return;
+  const b = battleState;
+  document.getElementById('battle-stage-title').textContent = `第 ${b.stage} 階層 討伐戦`;
+  document.getElementById('battle-env-hud').textContent = `${b.env.name} (${b.env.boostElem}強化)`;
+  document.getElementById('battle-ally-hud').textContent = `戦友援護: ${gameData.friends.length}名 / 探索バフ: x${battleBuff.atk.toFixed(2)}`;
+  document.getElementById('battle-party-row').innerHTML = b.party.map((m, i) => `
+    <div class="dq-member-box ${i === b.turnIdx && !b.over ? 'active-turn' : ''} ${m.hp <= 0 ? 'dead' : ''}">
+      <img src="${getPixelArt(m.sprite, m.elem, m.hue, m.awake)}" class="pixel-art" width="38" height="38" style="margin:0;">
+      <div style="flex:1; min-width:0;">
+        <div style="font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${m.name}</div>
+        <div class="hp-bar-wrap"><div class="hp-fill-party" style="width:${Math.max(0, m.hp / m.maxHp * 100)}%"></div></div>
+        <div>HP:${Math.max(0, m.hp)}/${m.maxHp}</div>
+      </div>
+    </div>`).join('');
+
+  document.getElementById('enemy-pixel-img').src = getPixelArt(b.enemy.sprite, b.enemy.elem, (b.stage * 41) % 360);
+  document.getElementById('enemy-name').textContent = b.enemy.name;
+  document.getElementById('enemy-elem-badge').innerHTML = `<span class="elem-tag elem-${b.enemy.elem}">${b.enemy.elem}</span>`;
+  document.getElementById('enemy-hp-bar').style.width = Math.max(0, b.enemy.hp / b.enemy.maxHp * 100) + '%';
+  document.getElementById('enemy-hp-text').textContent = `HP: ${Math.max(0, b.enemy.hp)} / ${b.enemy.maxHp}`;
+
+  const cur = b.party[b.turnIdx];
+  document.getElementById('active-turn-label').textContent = cur ? `${cur.name} の行動` : '待機中';
+  document.getElementById('skill-cd').textContent = b.cd;
+  document.getElementById('party-mp').textContent = b.mp;
+  document.getElementById('cmd-skill').disabled = b.cd > 0 || b.over;
+  document.getElementById('cmd-magic').disabled = b.mp < 10 || b.over;
+}
+
+function logBattle(msg) {
+  const box = document.getElementById('battle-log');
+  box.innerHTML += `<div>${msg}</div>`; box.scrollTop = box.scrollHeight;
+}
+function popDmg(txt) {
+  const el = document.getElementById('dmg-popup');
+  el.textContent = txt; setTimeout(() => el.textContent = '', 550);
+}
+function playerAction(type) {
+  if (!battleState || battleState.over) return;
+  const b = battleState, actor = b.party[b.turnIdx];
+  if (!actor || actor.hp <= 0) return advanceTurn();
+  b.defending = false;
+
+  const envMult = actor.elem === b.env.boostElem ? b.env.mult : 1.0;
+  const advMult = ELEM_ADV[actor.elem] === b.enemy.elem ? 1.5 : 1.0;
+  let dmg = 0;
+
+  if (type === 'attack') {
+    dmg = Math.floor(actor.atk * envMult * advMult * battleBuff.atk);
+    b.enemy.hp -= dmg; playSfx('attack'); popDmg(`-${dmg}`);
+    logBattle(`🗡️ ${actor.name}の攻撃！${advMult > 1 ? '【弱点!】' : ''} ${dmg}ダメージ！`);
+  } else if (type === 'skill') {
+    dmg = Math.floor(actor.atk * 2.1 * envMult * advMult * battleBuff.atk);
+    b.enemy.hp -= dmg; b.cd = 3; playSfx('skill'); popDmg(`💥-${dmg}`);
+    logBattle(`🔥 ${actor.name}は「${actor.skill}」を放った！ ${dmg}の大ダメージ！`);
+  } else if (type === 'magic') {
+    b.mp -= 10;
+    const heal = Math.floor(actor.atk * 1.4);
+    b.party.forEach(m => { if (m.hp > 0) m.hp = Math.min(m.maxHp, m.hp + heal); });
+    playSfx('skill'); popDmg(`💚+${heal}`);
+    logBattle(`✨ ${actor.name}の癒やしの呪文！味方全体のHPが${heal}回復！`);
+  } else if (type === 'defend') {
+    b.defending = true; b.mp = Math.min(50, b.mp + 8);
+    logBattle(`🛡️ ${actor.name}は身を固め、MPを8回復した！`);
+  }
+
+  if (b.enemy.hp <= 0) return handleVictory();
+  advanceTurn();
+}
+
+function advanceTurn() {
+  const b = battleState;
+  let next = b.turnIdx + 1;
+  while (next < b.party.length && b.party[next].hp <= 0) next++;
+  if (next < b.party.length) {
+    b.turnIdx = next; renderBattleUI();
+    if (autoBattle) setTimeout(runAutoStep, 550 / battleSpeed);
+  } else {
+    setTimeout(enemyTurn, 450 / battleSpeed);
+  }
+}
+
+function enemyTurn() {
+  if (!battleState || battleState.over) return;
+  const b = battleState;
+  const alive = b.party.filter(m => m.hp > 0);
+  if (alive.length === 0) return handleDefeat();
+  const target = alive[Math.floor(Math.random() * alive.length)];
+  const raw = b.enemy.atk * (b.defending ? 0.5 : 1.0);
+  const dmg = Math.max(1, Math.floor(raw * (0.85 + Math.random() * 0.3)));
+  target.hp -= dmg; playSfx('attack');
+  logBattle(`👾 ${b.enemy.name}の猛攻！ ${target.name}に ${dmg}ダメージ！`);
+
+  if (b.party.every(m => m.hp <= 0)) return handleDefeat();
+  if (b.cd > 0) b.cd--;
+  b.turnIdx = b.party.findIndex(m => m.hp > 0);
+  renderBattleUI();
+  if (autoBattle) setTimeout(runAutoStep, 550 / battleSpeed);
+}
+
+function handleVictory() {
+  const b = battleState; b.over = true;
+  const gainStone = b.isBoss ? 600 : 150, gainGold = b.stage * 220, gainBook = 3 + Math.floor(b.stage / 2);
+  gameData.stone += gainStone; gameData.gold += gainGold; gameData.book += gainBook;
+  if (b.stage >= gameData.maxStage) gameData.maxStage = b.stage + 1;
+  playSfx('victory');
+  logBattle(`<span style="color:#ffd700; font-weight:bold;">🎉 討伐成功！聖晶石+${gainStone}・黄金貨+${gainGold}・魔導書+${gainBook}！</span>`);
+  document.getElementById('battle-victory-footer').style.display = 'flex';
+  renderBattleUI(); updateUI();
+}
+function handleDefeat() {
+  battleState.over = true;
+  logBattle(`<span style="color:#ff5252;">💀 部隊は全滅した…育成や装備を見直そう！</span>`);
+  renderBattleUI();
+}
+function continueNextStage() { prepareStage(battleState.stage + 1); }
+function closeBattleToMap() { closeModal('modal-battle'); }
+function fleeBattle() { battleState = null; closeModal('modal-battle'); }
+
+function toggleAutoBattle() {
+  autoBattle = !autoBattle;
+  document.getElementById('btn-auto-battle').textContent = autoBattle ? '🤖 オート:ON' : '🤖 オート:OFF';
+  if (autoBattle && battleState && !battleState.over) runAutoStep();
+}
+function toggleBattleSpeed() {
+  battleSpeed = battleSpeed === 1 ? 2 : battleSpeed === 2 ? 4 : 1;
+  document.getElementById('btn-speed-battle').textContent = `⏩ 速度:${battleSpeed}x`;
+}
+function runAutoStep() {
+  if (!autoBattle || !battleState || battleState.over) return;
+  const b = battleState;
+  const lowHp = b.party.some(m => m.hp > 0 && m.hp < m.maxHp * 0.45);
+  if (lowHp && b.mp >= 10) playerAction('magic');
+  else if (b.cd === 0) playerAction('skill');
+  else playerAction('attack');
+}
+
+function downloadSave() {
+  const blob = new Blob([JSON.stringify(gameData)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = `fantasy_rpg_save_${Date.now()}.json`; a.click();
+}
+function loadSave(e) {
+  const file = e.target.files[0]; if (!file) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try { gameData = { ...gameData, ...JSON.parse(r.result) }; updateUI(); showToast("📂 セーブデータを読み込みました！"); }
+    catch (err) { showToast("❌ 読込に失敗しました"); }
+  };
+  r.readAsText(file);
+}
+
+loadLocal();
+updateUI();
+</script>
+</body>
+</html>
